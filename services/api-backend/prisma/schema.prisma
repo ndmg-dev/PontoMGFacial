@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Tabela de Funcionários (Alimentada pelo Google Workspace)
+model Employee {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  name           String
+  picture        String?
+  
+  // 👇 NOSSO NOVO CAMPO PARA A INTELIGÊNCIA ARTIFICIAL 👇
+  faceDescriptor String?   // Vai guardar os 128 números em formato de texto (JSON)
+  
+  createdAt      DateTime  @default(now())
+  timeLogs       TimeLog[]
+
+  @@map("employees")
+}
+
+// Tabela de Batidas de Ponto
+model TimeLog {
+  id          String   @id @default(uuid())
+  employeeId  String
+  timestamp   DateTime @default(now())
+  
+  // Dados de Segurança
+  ipAddress   String?
+  latitude    Float?
+  longitude   Float?
+  
+  // Status da batida (Ex: "VALID", "INVALID_IP", "EXTERNO")
+  status      String   @default("VALID") 
+
+  // Conexão com a tabela de Funcionário
+  employee    Employee @relation(fields: [employeeId], references: [id])
+
+  @@map("time_logs")
+}

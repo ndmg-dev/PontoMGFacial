@@ -1,0 +1,14 @@
+{
+  "name": "ponto-mg",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "dev:admin": "npm run dev -w apps/admin-web",
+    "dev:mobile": "npm run dev -w apps/mobile",
+    "dev:kiosk": "npm run dev -w apps/kiosk"
+  }
+}
