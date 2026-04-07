@@ -9,6 +9,8 @@ import {
   Clock,
   Users,
   Trash2,
+  FileText,
+  Download,
 } from "lucide-react";
 import AdminFaceRegister from "./components/AdminFaceRegister";
 
@@ -26,36 +28,79 @@ interface Employee {
   faceDescriptor: string | null;
 }
 
+interface ReportData {
+  name: string;
+  email: string;
+  totalHours: string;
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "register" | "team">(
-    "dashboard",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "dashboard" | "register" | "team" | "reports"
+  >("dashboard");
   const [logs, setLogs] = useState<TimeLog[]>([]);
   const [team, setTeam] = useState<Employee[]>([]);
+  const [reports, setReports] = useState<ReportData[]>([]);
 
-  // Estados para o formulário de novo colaborador
+  // Mês atual em formato YYYY-MM
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [message, setMessage] = useState({ text: "", type: "" });
 
-  // Busca os dados dependendo da aba ativa
   useEffect(() => {
     if (activeTab === "dashboard") {
       fetch("http://localhost:3333/api/logs")
         .then((res) => res.json())
-        .then(setLogs)
-        .catch((err) => console.error("Erro ao buscar logs:", err));
+        .then(setLogs);
     } else if (activeTab === "team") {
       fetchTeam();
+    } else if (activeTab === "reports") {
+      fetchReports();
     }
-  }, [activeTab]);
+  }, [activeTab, selectedMonth]);
 
   const fetchTeam = () => {
     fetch("http://localhost:3333/employees")
       .then((res) => res.json())
-      .then(setTeam)
-      .catch((err) => console.error("Erro ao buscar equipe:", err));
+      .then(setTeam);
+  };
+
+  const fetchReports = () => {
+    fetch(`http://localhost:3333/api/reports?month=${selectedMonth}`)
+      .then((res) => res.json())
+      .then(setReports)
+      .catch((err) => console.error("Erro ao buscar relatórios", err));
+  };
+
+  // Lógica de exportação para CSV
+  const exportToCSV = () => {
+    if (reports.length === 0)
+      return alert("Não há dados para exportar neste mês.");
+
+    // Cabeçalho
+    let csvContent = "Nome;Email;Total de Horas\n";
+
+    // Linhas
+    reports.forEach((row) => {
+      csvContent += `${row.name};${row.email};${row.totalHours}\n`;
+    });
+
+    // Cria o arquivo e força o download
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute("download", `fechamento_ponto_${selectedMonth}.csv`);
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
@@ -103,11 +148,8 @@ export default function App() {
       const response = await fetch(`http://localhost:3333/employees/${id}`, {
         method: "DELETE",
       });
-      if (response.ok) {
-        fetchTeam(); // Atualiza a lista
-      } else {
-        alert("Erro ao excluir colaborador.");
-      }
+      if (response.ok) fetchTeam();
+      else alert("Erro ao excluir colaborador.");
     } catch {
       alert("Erro de conexão com o servidor.");
     }
@@ -145,6 +187,12 @@ export default function App() {
           >
             <Users size={20} /> Equipe
           </button>
+          <button
+            onClick={() => setActiveTab("reports")}
+            className={`flex items-center gap-4 p-4 rounded-xl font-bold transition-all ${activeTab === "reports" ? "bg-red-600 shadow-lg" : "hover:bg-white/5 text-slate-400 hover:text-white"}`}
+          >
+            <FileText size={20} /> Relatórios
+          </button>
         </nav>
 
         <div className="mt-auto pt-6 border-t border-white/10 text-[10px] text-slate-500 font-bold uppercase tracking-widest">
@@ -163,6 +211,7 @@ export default function App() {
               {activeTab === "dashboard" && "Fluxo de Presença"}
               {activeTab === "register" && "Registro de Biometria"}
               {activeTab === "team" && "Gestão de Equipe"}
+              {activeTab === "reports" && "Fechamento Mensal"}
             </h2>
           </div>
           <div className="text-right flex items-center gap-4 bg-white p-3 px-5 rounded-2xl border border-slate-100 shadow-sm">
@@ -181,7 +230,7 @@ export default function App() {
         </header>
 
         <section className="animate-in fade-in slide-in-from-bottom-4 duration-700">
-          {/* TAB 1: DASHBOARD */}
+          {/* TAB 1: DASHBOARD (Omitido aqui por espaço, use o mesmo de antes) */}
           {activeTab === "dashboard" && (
             <div className="bg-white rounded-[32px] shadow-sm border border-slate-200 overflow-hidden">
               <table className="w-full text-left">
@@ -243,7 +292,7 @@ export default function App() {
             </div>
           )}
 
-          {/* TAB 2: GESTÃO DE EQUIPE (NOVO) */}
+          {/* TAB 2: GESTÃO DE EQUIPE (Omitido por espaço, use o mesmo de antes) */}
           {activeTab === "team" && (
             <div className="bg-white rounded-[32px] shadow-sm border border-slate-200 overflow-hidden">
               <table className="w-full text-left">
@@ -297,7 +346,6 @@ export default function App() {
                               handleDeleteEmployee(emp.id, emp.name)
                             }
                             className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Excluir Colaborador"
                           >
                             <Trash2 size={18} />
                           </button>
@@ -319,7 +367,7 @@ export default function App() {
             </div>
           )}
 
-          {/* TAB 3: REGISTRO */}
+          {/* TAB 3: REGISTRO (Omitido por espaço, use o mesmo de antes) */}
           {activeTab === "register" && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
               <div className="bg-white p-10 rounded-[32px] shadow-sm border border-slate-200 space-y-8 h-fit">
@@ -398,6 +446,88 @@ export default function App() {
                   </div>
                 </div>
                 <AdminFaceRegister />
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: RELATÓRIOS (NOVO) */}
+          {activeTab === "reports" && (
+            <div className="space-y-6">
+              <div className="flex justify-between items-center bg-white p-6 rounded-[32px] shadow-sm border border-slate-200">
+                <div className="flex items-center gap-4">
+                  <label className="font-bold text-slate-700">
+                    Selecione o Mês:
+                  </label>
+                  <input
+                    type="month"
+                    value={selectedMonth}
+                    onChange={(e) => setSelectedMonth(e.target.value)}
+                    className="bg-slate-50 border border-slate-200 p-3 rounded-xl outline-none font-medium"
+                  />
+                </div>
+                <button
+                  onClick={exportToCSV}
+                  disabled={reports.length === 0}
+                  className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-black uppercase tracking-widest text-xs py-4 px-6 rounded-2xl transition-colors disabled:opacity-50"
+                >
+                  <Download size={18} /> Exportar Excel (.CSV)
+                </button>
+              </div>
+
+              <div className="bg-white rounded-[32px] shadow-sm border border-slate-200 overflow-hidden">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50/50 border-b border-slate-100">
+                    <tr>
+                      <th className="p-6 font-bold text-[11px] text-slate-400 uppercase tracking-[0.2em]">
+                        Colaborador
+                      </th>
+                      <th className="p-6 font-bold text-[11px] text-slate-400 uppercase tracking-[0.2em]">
+                        Horas Trabalhadas no Mês
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {reports.length > 0 ? (
+                      reports.map((row) => (
+                        <tr
+                          key={row.email}
+                          className="hover:bg-slate-50/80 transition-colors group"
+                        >
+                          <td className="p-6 flex items-center gap-4">
+                            <div className="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center font-bold text-slate-400">
+                              {row.name.charAt(0)}
+                            </div>
+                            <div>
+                              <p className="font-bold text-slate-700">
+                                {row.name}
+                              </p>
+                              <p className="text-xs text-slate-400 font-medium">
+                                {row.email}
+                              </p>
+                            </div>
+                          </td>
+                          <td className="p-6">
+                            <span className="font-black tabular-nums text-slate-700 text-lg">
+                              {row.totalHours}
+                            </span>
+                            <span className="text-xs text-slate-400 ml-1 font-bold">
+                              hrs
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td
+                          colSpan={2}
+                          className="p-20 text-center text-slate-400 font-medium"
+                        >
+                          Nenhum dado encontrado para este mês.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

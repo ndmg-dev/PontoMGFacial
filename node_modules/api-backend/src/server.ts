@@ -51,6 +51,7 @@ app.post("/employees", async (req, res) => {
       .json({ error: "Este e-mail já está cadastrado no sistema." });
   }
 });
+
 // EXCLUIR funcionário (DELETE)
 app.delete("/employees/:id", async (req, res) => {
   try {
@@ -88,7 +89,7 @@ app.patch("/employees/:id/face", async (req, res) => {
 });
 
 // ==========================================
-// 2. ROTA DE RECONHECIMENTO (KIOSK)
+// 2. ROTA DE RECONHECIMENTO (KIOSK) + LÓGICA DE JORNADA
 // ==========================================
 app.post("/api/check-in/facial", async (req, res) => {
   try {
@@ -121,11 +122,38 @@ app.post("/api/check-in/facial", async (req, res) => {
 
     // Limite de confiança (0.45 é um bom equilíbrio entre segurança e precisão)
     if (bestMatch.distance <= 0.45 && bestMatch.employee) {
+      // --- LÓGICA DE JORNADA INTELIGENTE ---
+      const today = new Date();
+      today.setHours(0, 0, 0, 0); // 00:00:00 de hoje
+
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1); // 00:00:00 de amanhã
+
+      // Conta quantas batidas esse funcionário já deu HOJE
+      const todaysPunches = await prisma.timeLog.count({
+        where: {
+          employeeId: bestMatch.employee.id,
+          timestamp: {
+            gte: today,
+            lt: tomorrow,
+          },
+        },
+      });
+
+      // Define o status com base na contagem
+      let currentStatus = "Entrada";
+      if (todaysPunches === 1) currentStatus = "Saída Almoço";
+      else if (todaysPunches === 2) currentStatus = "Retorno Almoço";
+      else if (todaysPunches === 3) currentStatus = "Saída";
+      else if (todaysPunches >= 4) currentStatus = "Registro Adicional";
+
+      // Salva no banco com o status calculado e inclui os dados do funcionário para o Kiosk
       const log = await prisma.timeLog.create({
         data: {
           employeeId: bestMatch.employee.id,
-          status: "VALID",
+          status: currentStatus,
         },
+        include: { employee: true },
       });
 
       return res.json({
@@ -167,4 +195,73 @@ app.listen(PORT, () => {
   📂 Banco: SQLite (Better-SQLite3)
   🔗 URL: http://localhost:${PORT}
   `);
+});
+// ==========================================
+// 4. ROTA DE RELATÓRIOS E FECHAMENTO
+// ==========================================
+app.get("/api/reports", async (req, res) => {
+  try {
+    const month = req.query.month as string; // Formato esperado: "YYYY-MM"
+    if (!month) {
+      return res.status(400).json({ error: "Mês não fornecido." });
+    }
+
+    const startDate = new Date(`${month}-01T00:00:00Z`);
+    const endDate = new Date(startDate);
+    endDate.setMonth(endDate.getMonth() + 1); // Primeiro dia do próximo mês
+
+    // Busca todos os logs do mês
+    const logs = await prisma.timeLog.findMany({
+      where: {
+        timestamp: { gte: startDate, lt: endDate },
+      },
+      include: { employee: true },
+      orderBy: { timestamp: "asc" },
+    });
+
+    // Agrupa e calcula as horas por funcionário
+    const report: Record<string, any> = {};
+
+    logs.forEach((log) => {
+      const empId = log.employeeId;
+      if (!report[empId]) {
+        report[empId] = {
+          name: log.employee.name,
+          email: log.employee.email,
+          totalMinutes: 0,
+          logs: [],
+        };
+      }
+
+      report[empId].logs.push(log);
+    });
+
+    // Lógica simplificada de cálculo (Entrada até Saída do dia)
+    // Para um sistema real, você faria o pareamento exato Entrada -> Saída Almoço, Retorno -> Saída.
+    Object.values(report).forEach((empData: any) => {
+      // Agrupa logs por dia para calcular
+      const logsByDay: Record<string, Date[]> = {};
+      empData.logs.forEach((l: any) => {
+        const day = new Date(l.timestamp).toISOString().split("T")[0];
+        if (!logsByDay[day]) logsByDay[day] = [];
+        logsByDay[day].push(new Date(l.timestamp));
+      });
+
+      // Calcula a diferença entre a primeira e última batida do dia
+      Object.values(logsByDay).forEach((dailyLogs) => {
+        if (dailyLogs.length >= 2) {
+          const first = dailyLogs[0].getTime();
+          const last = dailyLogs[dailyLogs.length - 1].getTime();
+          empData.totalMinutes += (last - first) / (1000 * 60);
+        }
+      });
+
+      empData.totalHours = (empData.totalMinutes / 60).toFixed(2);
+    });
+
+    res.json(Object.values(report));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Erro ao gerar relatório." });
+  }
 });
