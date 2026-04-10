@@ -1,0 +1,439 @@
+/* ═══════════════════════════════════════════════════════════════
+   DARK THEME (padrão)
+   ═══════════════════════════════════════════════════════════════ */
+:root {
+
+  /* ── Fundos ────────────────────────────────────────────────── */
+  --color-bg:             #0F172A;   /* Fundo principal da página          */
+  --color-surface:        #1E293B;   /* Cards, sidebar, formulários        */
+  --color-surface2:       #334155;   /* Inputs, hovers, linhas alternadas  */
+  --color-surface3:       #475569;   /* Bordas ativas, estados focus       */
+
+  /* ── Sidebar ───────────────────────────────────────────────── */
+  --color-sidebar:        #1E293B;   /* Fundo da sidebar                   */
+  --color-sidebar-text:   #F1F5F9;   /* Texto dos links ativos             */
+  --color-sidebar-muted:  #94A3B8;   /* Seções e links inativos            */
+
+  /* ── Bordas ────────────────────────────────────────────────── */
+  --color-border:         #334155;   /* Bordas de cards e tabelas          */
+
+  /* ── Texto ─────────────────────────────────────────────────── */
+  --color-text-main:      #F1F5F9;   /* Texto principal                    */
+  --color-text-muted:     #94A3B8;   /* Texto secundário, labels, dicas    */
+
+  /* ── Cores principais ──────────────────────────────────────── */
+  --color-primary:        #BB86FC;   /* Primary light — links, ícones      */
+  --color-primary-bg:     #6200EE;   /* Primary — fundo de botões          */
+  --color-secondary:      #FF52D9;   /* Secondary — badges, destaques      */
+
+  /* ── Feedback ──────────────────────────────────────────────── */
+  --color-success:        #03DAC6;   /* Confirmações, badge OK             */
+  --color-error:          #CF6679;   /* Erros, alertas críticos            */
+  --color-warning:        #F59E0B;   /* Avisos, divergências               */
+
+  /* ── Utilitários ───────────────────────────────────────────── */
+  --color-shadow:         rgba(0, 0, 0, 0.4);      /* Sombras de cards     */
+  --color-input-bg:       #1E293B;                 /* Fundo de inputs      */
+  --color-hover:          rgba(255, 255, 255, 0.05); /* Hover sutil        */
+  --color-table-header:   #0F172A;                 /* Cabeçalho de tabelas */
+
+  /* ── Tipografia ────────────────────────────────────────────── */
+  --font-family:          'DM Sans', sans-serif;
+  --font-size-base:       15px;
+  --font-size-sm:         0.875rem;  /* 13px                               */
+  --font-size-xs:         0.75rem;   /* 11px                               */
+  --font-size-lg:         1.125rem;  /* 17px                               */
+  --font-size-xl:         1.25rem;   /* 19px                               */
+  --font-size-2xl:        1.5rem;    /* 22px                               */
+
+  /* ── Espaçamento ───────────────────────────────────────────── */
+  --radius-sm:            0.375rem;  /* 6px  — inputs, badges              */
+  --radius-md:            0.5rem;    /* 8px  — botões                      */
+  --radius-lg:            0.75rem;   /* 12px — cards                       */
+  --radius-full:          9999px;    /* Badges pill                        */
+
+  /* ── Transições ────────────────────────────────────────────── */
+  --transition-fast:      0.15s ease;
+  --transition-base:      0.2s ease;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   LIGHT THEME
+   Ativado via: <html class="light">
+   Toggle JS: localStorage.setItem('fronteira-theme', 'light')
+   ═══════════════════════════════════════════════════════════════ */
+html.light {
+
+  /* ── Fundos ────────────────────────────────────────────────── */
+  --color-bg:             #F4F4F8;   /* Fundo principal                    */
+  --color-surface:        #FFFFFF;   /* Cards, formulários                 */
+  --color-surface2:       #F0F0F5;   /* Inputs, hovers                     */
+  --color-surface3:       #E4E4EC;   /* Bordas ativas                      */
+
+  /* ── Sidebar ───────────────────────────────────────────────── */
+  --color-sidebar:        #2D2B55;   /* Fundo da sidebar (roxo escuro)     */
+  --color-sidebar-text:   #E2DCFF;   /* Texto dos links ativos             */
+  --color-sidebar-muted:  #B8AFDC;   /* Seções e links inativos            */
+
+  /* ── Bordas ────────────────────────────────────────────────── */
+  --color-border:         #E0E0EA;   /* Bordas de cards e tabelas          */
+
+  /* ── Texto ─────────────────────────────────────────────────── */
+  --color-text-main:      #1A1A2E;   /* Texto principal                    */
+  --color-text-muted:     #6B7280;   /* Texto secundário                   */
+
+  /* ── Cores principais ──────────────────────────────────────── */
+  --color-primary:        #6200EE;   /* Primary — links, botões            */
+  --color-primary-bg:     #6200EE;   /* Primary BG — fundo de botões       */
+  --color-secondary:      #FF52D9;   /* Secondary — badges, destaques      */
+
+  /* ── Feedback ──────────────────────────────────────────────── */
+  --color-success:        #018786;   /* Confirmações                       */
+  --color-error:          #B00020;   /* Erros                              */
+  --color-warning:        #B45309;   /* Avisos                             */
+
+  /* ── Utilitários ───────────────────────────────────────────── */
+  --color-shadow:         rgba(0, 0, 0, 0.1);
+  --color-input-bg:       #FFFFFF;
+  --color-hover:          rgba(0, 0, 0, 0.04);
+  --color-table-header:   #F0F0F5;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   RESET BASE
+   ═══════════════════════════════════════════════════════════════ */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: var(--font-size-base);
+  font-family: var(--font-family);
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text-main);
+  transition: background-color var(--transition-base), color var(--transition-base);
+  margin: 0;
+  padding: 0;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   CLASSES SEMÂNTICAS
+   Uso direto nos templates HTML sem depender do Tailwind compilado
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Backgrounds ───────────────────────────────────────────────── */
+.t-bg        { background-color: var(--color-bg)       !important; }
+.t-surface   { background-color: var(--color-surface)  !important; }
+.t-surface2  { background-color: var(--color-surface2) !important; }
+.t-surface3  { background-color: var(--color-surface3) !important; }
+
+/* ── Bordas ─────────────────────────────────────────────────────── */
+.t-border    { border-color: var(--color-border) !important; }
+
+/* ── Texto ──────────────────────────────────────────────────────── */
+.t-text      { color: var(--color-text-main)  !important; }
+.t-muted     { color: var(--color-text-muted) !important; }
+.t-primary   { color: var(--color-primary)    !important; }
+.t-secondary { color: var(--color-secondary)  !important; }
+
+/* ── Hover ──────────────────────────────────────────────────────── */
+.t-hover:hover { background-color: var(--color-hover) !important; }
+
+/* ── Card ───────────────────────────────────────────────────────── */
+.t-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 6px -1px var(--color-shadow);
+}
+
+.t-card-hover {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 6px -1px var(--color-shadow);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  cursor: pointer;
+}
+.t-card-hover:hover {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary), 0 4px 6px -1px var(--color-shadow);
+}
+
+/* ── Input ──────────────────────────────────────────────────────── */
+.t-input {
+  background-color: var(--color-input-bg) !important;
+  border: 1px solid var(--color-border)   !important;
+  color: var(--color-text-main)           !important;
+  border-radius: var(--radius-md);
+  padding: 0.375rem 0.75rem;
+  font-size: var(--font-size-sm);
+  font-family: var(--font-family);
+  outline: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  width: 100%;
+}
+.t-input:focus {
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 2px rgba(98, 0, 238, 0.2);
+}
+.t-input option {
+  background-color: var(--color-surface2);
+  color: var(--color-text-main);
+}
+
+/* ── Botão primário ─────────────────────────────────────────────── */
+.t-btn {
+  background-color: var(--color-primary-bg);
+  color: #ffffff;
+  border-radius: var(--radius-md);
+  padding: 0.5rem 1.25rem;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  font-family: var(--font-family);
+  border: none;
+  cursor: pointer;
+  transition: opacity var(--transition-fast), transform 0.1s;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  text-decoration: none;
+  letter-spacing: 0.01em;
+}
+.t-btn:hover    { opacity: 0.88; transform: translateY(-1px); }
+.t-btn:active   { transform: translateY(0); }
+.t-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+/* ── Botão ghost ────────────────────────────────────────────────── */
+.t-btn-ghost {
+  background-color: transparent;
+  color: var(--color-text-muted);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 1.25rem;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  font-family: var(--font-family);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  text-decoration: none;
+}
+.t-btn-ghost:hover {
+  background-color: var(--color-surface2);
+  color: var(--color-text-main);
+}
+
+/* ── Botão sucesso ──────────────────────────────────────────────── */
+.t-btn-success {
+  background-color: #03DAC6;
+  color: #000000;
+  border-radius: var(--radius-md);
+  padding: 0.5rem 1.25rem;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  font-family: var(--font-family);
+  border: none;
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  text-decoration: none;
+}
+.t-btn-success:hover { opacity: 0.88; }
+
+/* ── Badges ─────────────────────────────────────────────────────── */
+.t-badge {
+  background-color: rgba(98, 0, 238, 0.2);
+  color: var(--color-primary);
+  border: 1px solid rgba(187, 134, 252, 0.3);
+  border-radius: var(--radius-full);
+  padding: 0.2rem 0.75rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+.t-badge-secondary {
+  background-color: rgba(255, 82, 217, 0.15);
+  color: var(--color-secondary);
+  border: 1px solid rgba(255, 82, 217, 0.35);
+  border-radius: var(--radius-full);
+  padding: 0.2rem 0.75rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+.t-badge-success {
+  background-color: rgba(3, 218, 198, 0.15);
+  color: var(--color-success);
+  border: 1px solid rgba(3, 218, 198, 0.35);
+  border-radius: var(--radius-full);
+  padding: 0.2rem 0.75rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+.t-badge-error {
+  background-color: rgba(207, 102, 121, 0.15);
+  color: var(--color-error);
+  border: 1px solid rgba(207, 102, 121, 0.35);
+  border-radius: var(--radius-full);
+  padding: 0.2rem 0.75rem;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ── Tabela ─────────────────────────────────────────────────────── */
+.t-table {
+  width: 100%;
+  font-size: var(--font-size-sm);
+  border-collapse: collapse;
+}
+.t-table th {
+  text-align: left;
+  padding: 0.75rem 1.25rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-table-header);
+}
+.t-table th.right { text-align: right; }
+.t-table td {
+  padding: 0.875rem 1.25rem;
+  color: var(--color-text-main);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+}
+.t-table tr:last-child td  { border-bottom: none; }
+.t-table tr:hover td       { background-color: var(--color-hover); }
+
+/* ── Sidebar links ──────────────────────────────────────────────── */
+.t-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-sidebar-muted, var(--color-text-muted));
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+  text-decoration: none;
+  margin-bottom: 2px;
+}
+.t-nav-link:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--color-sidebar-text, var(--color-text-main));
+}
+.t-nav-link.active {
+  background-color: var(--color-primary-bg);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* ── Wizard steps ───────────────────────────────────────────────── */
+.t-step-done {
+  background-color: var(--color-primary-bg);
+  color: #ffffff;
+  border-radius: 50%;
+}
+.t-step-active {
+  background-color: var(--color-primary-bg);
+  color: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(98, 0, 238, 0.3);
+}
+.t-step-pending {
+  background-color: var(--color-surface2);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+}
+
+/* ── Drop zone (upload) ─────────────────────────────────────────── */
+.t-dropzone {
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 3rem 2rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--transition-base), background-color var(--transition-base);
+  background-color: rgba(255, 255, 255, 0.01);
+}
+.t-dropzone:hover,
+.t-dropzone.active {
+  border-color: var(--color-primary);
+  background-color: rgba(98, 0, 238, 0.05);
+}
+
+/* ── Section header ─────────────────────────────────────────────── */
+.t-section-header {
+  padding: 1rem 1.5rem;
+  background-color: var(--color-table-header);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ── Accordion header ───────────────────────────────────────────── */
+.t-accordion-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.5rem;
+  background-color: var(--color-surface);
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--transition-fast);
+}
+.t-accordion-header:hover {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   TOGGLE DE TEMA — JavaScript necessário
+   ═══════════════════════════════════════════════════════════════
+
+   Adicione ao final do <body>:
+
+   <script>
+   function applyTheme(theme) {
+     const html = document.documentElement;
+     html.classList.toggle('light', theme === 'light');
+     html.classList.toggle('dark', theme !== 'light');
+     localStorage.setItem('fronteira-theme', theme);
+   }
+   function toggleTheme() {
+     const current = localStorage.getItem('fronteira-theme') || 'dark';
+     applyTheme(current === 'dark' ? 'light' : 'dark');
+   }
+   // Aplica tema salvo ao carregar
+   (function() {
+     applyTheme(localStorage.getItem('fronteira-theme') || 'dark');
+   })();
+   </script>
+
+   ═══════════════════════════════════════════════════════════════ */

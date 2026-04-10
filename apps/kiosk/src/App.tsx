@@ -1,58 +1,66 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import * as faceapi from "face-api.js";
-import { CheckCircle, Camera, X } from "lucide-react";
+import { CheckCircle, Camera, X, Loader2 } from "lucide-react";
 
 export default function Kiosk() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  
+  // TRAVA DE SEGURANÇA (Anti-Spam 429)
+  const isLocked = useRef(false);
+
+  // ESTADOS DO SISTEMA
   const [isCameraActive, setIsCameraActive] = useState(false);
-  const [status, setStatus] = useState("Sistema Pronto");
+  const [kioskStatus, setKioskStatus] = useState<string>("Sistema Pronto");
   const [identifiedUser, setIdentifiedUser] = useState<{ name: string; email: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isFaceDetected, setIsFaceDetected] = useState(false);
 
-  // --- 1. CONTROLE DA CÂMERA ---
+  const API_URL = "http://10.0.0.232:3333";
 
+  // --- CONTROLE DA CÂMERA ---
   const startScanning = async () => {
     setIsCameraActive(true);
-    setStatus("Iniciando sensor...");
+    setKioskStatus("Iniciando sensor...");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: {} });
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } 
+      });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        setStatus("Aguardando biometria");
+        setKioskStatus("Aguardando biometria");
       }
     } catch (err) {
       console.error(err);
-      setStatus("Erro de Hardware");
+      setKioskStatus("Erro de Hardware");
       setIsCameraActive(false);
     }
   };
 
-  const cancelScanning = () => {
+  const cancelScanning = useCallback(() => {
     if (videoRef.current && videoRef.current.srcObject) {
       const stream = videoRef.current.srcObject as MediaStream;
-      stream.getTracks().forEach(track => track.stop());
+      stream.getTracks().forEach((track) => track.stop());
       videoRef.current.srcObject = null;
     }
-    // Limpa a malha desenhada ao fechar a câmera
-    if (canvasRef.current) {
-      const ctx = canvasRef.current.getContext("2d");
-      ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-    }
-    
     setIsCameraActive(false);
     setIsProcessing(false);
-    setStatus("Sistema Pronto");
-  };
+    setIsFaceDetected(false);
+    isLocked.current = false; // Reset da trava física
+    setKioskStatus("Sistema Pronto");
+  }, []);
 
-  // --- 2. LÓGICA DE RECONHECIMENTO ---
-
-  const handleRecognition = async (descriptor: Float32Array) => {
+  // --- LÓGICA DE RECONHECIMENTO (COM TRAVA BLINDADA) ---
+  const handleRecognition = useCallback(async (descriptor: Float32Array) => {
+    // Se a trava estiver ativa ou já houver usuário, ignora completamente
+    if (isLocked.current || identifiedUser) return; 
+    
+    isLocked.current = true; // Trava no exato microssegundo
     setIsProcessing(true);
-    setStatus("Processando...");
+    setKioskStatus("Validando Identidade...");
 
     try {
-      const response = await fetch("http://localhost:3333/api/check-in/facial", {
+      const response = await fetch(`${API_URL}/api/check-in/facial`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ faceDescriptor: Array.from(descriptor) }),
@@ -62,27 +70,37 @@ export default function Kiosk() {
         const data = await response.json();
         const fullName = data.message.replace("Reconhecido: ", "");
         
-        cancelScanning(); 
-        
-        setIdentifiedUser({ 
-          name: fullName, 
-          email: data.log.employee?.email || "Colaborador MG"
-        });
-        
+        cancelScanning(); // Desliga a câmera imediatamente no sucesso
+        setIdentifiedUser({ name: fullName, email: "LookIn - Check-in realizado" });
+
+        // Libera para o próximo após 5 segundos de exibição de sucesso
         setTimeout(() => {
           setIdentifiedUser(null);
+          setIsProcessing(false);
+          isLocked.current = false;
+          setKioskStatus("Sistema Pronto");
         }, 5000);
-      } else {
-        setStatus("Não Cadastrado");
-        setTimeout(() => setIsProcessing(false), 2000);
-      }
-    } catch{
-      setIsProcessing(false);
-      setStatus("Offline");
-    }
-  };
 
-  // Carrega modelos IA ao abrir
+      } else {
+        // Trata erro ou 429 (Ponto Duplicado)
+        const msg = response.status === 429 ? "Ponto já registrado!" : "Rosto não cadastrado";
+        setKioskStatus(msg);
+        
+        // Mantém travado por 3 segundos para evitar loop infinito de erros
+        setTimeout(() => {
+          setIsProcessing(false);
+          isLocked.current = false;
+        }, 3000);
+      }
+    } catch (error) {
+      console.error("Erro na API:", error);
+      setIsProcessing(false);
+      isLocked.current = false;
+      setKioskStatus("Erro de Conexão");
+    }
+  }, [identifiedUser, cancelScanning]);
+
+  // Carregar Modelos IA
   useEffect(() => {
     const loadModels = async () => {
       const MODEL_URL = "/models";
@@ -99,184 +117,180 @@ export default function Kiosk() {
     loadModels();
   }, []);
 
-  // Loop de detecção e DESENHO DA MALHA
+  // Loop de Detecção
   useEffect(() => {
-    let intervalId: NodeJS.Timeout | null = null;
-    
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+
     if (isCameraActive && !isProcessing && !identifiedUser) {
       intervalId = setInterval(async () => {
-        if (videoRef.current && canvasRef.current) {
+        if (videoRef.current && canvasRef.current && !isLocked.current) {
           const video = videoRef.current;
           const canvas = canvasRef.current;
+          const ctx = canvas.getContext("2d");
 
           if (video.videoWidth > 0) {
-            const displaySize = { width: video.videoWidth, height: video.videoHeight };
-            faceapi.matchDimensions(canvas, displaySize);
+            const detection = await faceapi
+              .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+              .withFaceLandmarks()
+              .withFaceDescriptor();
 
-            const detection = await faceapi.detectSingleFace(
-              video, 
-              new faceapi.TinyFaceDetectorOptions()
-            ).withFaceLandmarks().withFaceDescriptor();
-
-            const ctx = canvas.getContext("2d");
+            ctx?.clearRect(0, 0, canvas.width, canvas.height);
 
             if (detection) {
-              const resizedDetection = faceapi.resizeResults(detection, displaySize);
-              ctx?.clearRect(0, 0, canvas.width, canvas.height);
-
-              // Cores e espessura do HUD (Sem nenhum erro TypeScript)
-              const drawOptions = {
-                lineColor: '#ef4444', 
-                pointColor: '#ffffff', 
-                lineWidth: 1.5
-              };
-
-              const faceLandmarksDrawer = new faceapi.draw.DrawFaceLandmarks(
-                resizedDetection.landmarks, 
-                drawOptions
-              );
-              
-              faceLandmarksDrawer.draw(canvas);
-
+              setIsFaceDetected(true);
+              const { x, y, width, height } = detection.detection.box;
+              if (ctx) {
+                ctx.strokeStyle = "#FF52D9"; 
+                ctx.lineWidth = 4;
+                ctx.strokeRect(x, y, width, height);
+              }
               handleRecognition(detection.descriptor);
             } else {
-              ctx?.clearRect(0, 0, canvas.width, canvas.height);
+              setIsFaceDetected(false);
             }
           }
         }
-      }, 100);
+      }, 200);
     }
-    
     return () => { if (intervalId) clearInterval(intervalId); };
-  }, [isCameraActive, isProcessing, identifiedUser]);
+  }, [isCameraActive, isProcessing, identifiedUser, handleRecognition]);
 
   return (
-    <div className="h-screen bg-[#09090b] text-slate-100 font-sans overflow-hidden flex flex-col">
+    <div style={{
+      position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', 
+      backgroundColor: '#0F172A', color: 'white', fontFamily: 'sans-serif',
+      padding: 'max(20px, 4vh)', zIndex: 999
+    }}>
       
-      {/* HEADER MINIMALISTA */}
-      <header className="p-8 flex justify-between items-start z-10">
+      {/* HEADER LookIn */}
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2vh' }}>
         <div>
-          <h1 className="text-2xl font-black italic tracking-tighter uppercase leading-none">
-            Ponto<span className="text-red-500">MG</span>
+          <h1 style={{ fontSize: 'min(38px, 7vw)', fontWeight: 900, fontStyle: 'italic', margin: 0, textTransform: 'uppercase', letterSpacing: '-1px' }}>
+            <span style={{ color: '#6B7280' }}>Look</span>
+            <span style={{ color: '#03DAC6' }}>In</span>
           </h1>
-          <p className="text-[9px] font-bold text-slate-500 uppercase tracking-[0.4em] mt-1">
-            Terminal {isCameraActive ? 'Ativo' : 'Em Espera'}
+          <p style={{ fontSize: '10px', fontWeight: 'bold', color: '#94A3B8', letterSpacing: '3px' }}>
+            {kioskStatus.toUpperCase()}
           </p>
         </div>
-        
-        {/* Relógio Digital no Canto Superior Direito */}
-        <div className="text-right">
-          <p className="text-2xl font-black tracking-tighter tabular-nums">
-            {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-          </p>
-          <p className="text-[9px] font-bold text-red-500 uppercase tracking-widest mt-0.5">
-            {new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}
-          </p>
+        <div style={{ fontSize: 'min(32px, 6vw)', fontWeight: 900 }}>
+          {new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
         </div>
       </header>
 
-      {/* ÁREA CENTRAL HORIZONTAL (Split-screen) */}
-      <main className="flex-1 flex items-center justify-center p-8 z-10">
+      {/* CONTEÚDO CENTRAL */}
+      <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {!identifiedUser ? (
-          <div className="flex w-full max-w-5xl gap-12 items-center">
+          <div style={{ 
+            display: 'flex', gap: 'max(40px, 6vw)', 
+            flexDirection: window.innerWidth < 900 ? 'column' : 'row',
+            alignItems: 'center', justifyContent: 'center', maxWidth: '1100px'
+          }}>
             
-            {/* LADO ESQUERDO: TEXTOS */}
-            <div className="flex-1 space-y-6">
-              <div className="space-y-2">
-                <h2 className="text-5xl font-black tracking-tight text-white leading-tight">
-                  Autenticação<br />Biométrica
-                </h2>
-                <p className="text-slate-400 text-lg font-medium max-w-sm">
-                  {isCameraActive 
-                    ? "Por favor, posicione seu rosto no centro da câmera." 
-                    : "Terminal inativo. Clique no botão abaixo para iniciar o registro."}
-                </p>
-              </div>
-
+            <div style={{ textAlign: window.innerWidth < 900 ? 'center' : 'left', flex: '0 1 auto' }}>
+              <h2 style={{ fontSize: 'min(80px, 12vw)', fontWeight: 900, lineHeight: 0.85, margin: '0 0 20px 0' }}>
+                SCANNER<br />DIGITAL
+              </h2>
+              <p style={{ fontSize: 'min(20px, 4vw)', color: '#94A3B8', marginBottom: '4vh' }}>
+                Aproxime seu rosto do sensor.
+              </p>
+              
               {isCameraActive && (
-                <div className="inline-flex items-center gap-3 bg-white/5 border border-white/10 px-4 py-2.5 rounded-2xl">
-                  <div className={`w-2 h-2 rounded-full ${isProcessing ? 'bg-yellow-500 animate-pulse' : 'bg-red-500 animate-ping'}`}></div>
-                  <span className="font-bold tracking-[0.2em] uppercase text-[10px] text-slate-300">
-                    {status}
+                <div style={{ 
+                  display: 'inline-flex', alignItems: 'center', gap: '12px', 
+                  backgroundColor: 'rgba(30, 41, 59, 0.7)', padding: '15px 25px', 
+                  borderRadius: '20px', border: '1px solid #334155' 
+                }}>
+                  <div style={{ 
+                    width: '12px', height: '12px', borderRadius: '50%', 
+                    backgroundColor: isFaceDetected ? '#03DAC6' : '#CF6679',
+                    boxShadow: isFaceDetected ? '0 0 15px #03DAC6' : 'none'
+                  }} />
+                  <span style={{ fontWeight: 800, textTransform: 'uppercase', fontSize: '12px', letterSpacing: '2px' }}>
+                    {isFaceDetected ? "Detectado" : "Buscando..."}
                   </span>
                 </div>
               )}
             </div>
 
-            {/* LADO DIREITO: CÂMERA COM O CANVAS HUD */}
-            <div className="flex-1 flex justify-end">
-              {isCameraActive ? (
-                <div className="relative w-full max-w-sm aspect-[3/4] bg-[#18181b] rounded-[40px] overflow-hidden border border-white/10 shadow-[0_0_50px_rgba(0,0,0,0.5)] animate-in fade-in slide-in-from-right-8 duration-700">
-                  <video ref={videoRef} autoPlay muted className="absolute inset-0 w-full h-full object-cover scale-x-[-1]" />
-                  {/* Canvas espelhado para bater com o vídeo */}
-                  <canvas ref={canvasRef} className="absolute inset-0 w-full h-full object-cover scale-x-[-1] z-10 pointer-events-none" />
-                  
-                  <div className="absolute inset-0 border-[40px] border-[#09090b]/80 pointer-events-none z-20"></div>
-                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 border border-white/20 rounded-full z-20 pointer-events-none"></div>
-                </div>
-              ) : (
-                <div className="w-full max-w-sm aspect-[3/4] border-2 border-dashed border-white/10 rounded-[40px] flex items-center justify-center opacity-50">
-                   <p className="text-slate-600 text-xs font-bold uppercase tracking-widest text-center">Aguardando<br/>Início</p>
-                </div>
-              )}
-            </div>
+            <div style={{ flex: '0 0 auto' }}>
+              <div style={{ 
+                position: 'relative', width: 'min(400px, 75vw)', aspectRatio: '3/4', 
+                borderRadius: '45px', overflow: 'hidden', 
+                backgroundColor: '#1E293B', boxShadow: '0 25px 50px rgba(0,0,0,0.5)'
+              }}>
+                {isCameraActive ? (
+                  <>
+                    <video ref={videoRef} autoPlay muted style={{ position: 'absolute', width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
+                    <canvas ref={canvasRef} style={{ position: 'absolute', width: '100%', height: '100%', transform: 'scaleX(-1)', zIndex: 10 }} />
+                    
+                    {isFaceDetected && !isProcessing && (
+                      <div style={{
+                        position: 'absolute', width: '100%', height: '4px', backgroundColor: '#FF52D9', 
+                        boxShadow: '0 0 25px #FF52D9', zIndex: 20, animation: 'scan 2s linear infinite alternate'
+                      }} />
+                    )}
 
+                    {/* Efeito de Vinheta Suave */}
+                    <div style={{ 
+                      position: 'absolute', inset: 0, 
+                      background: 'radial-gradient(circle, transparent 40%, rgba(15, 23, 42, 0.9) 150%)', 
+                      zIndex: 15, pointerEvents: 'none' 
+                    }} />
+                    
+                    {isProcessing && (
+                      <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                        <Loader2 className="animate-spin text-white" size={48} />
+                        <span style={{ marginTop: '20px', fontWeight: 900, fontSize: '12px', letterSpacing: '3px' }}>AUTENTICANDO</span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.1 }}>
+                    <Camera size={80} />
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         ) : (
-          /* TELA DE SUCESSO (Ocupa o centro todo) */
-          <div className="animate-in zoom-in slide-in-from-bottom-10 duration-500 w-full max-w-2xl bg-white rounded-[50px] p-16 text-center shadow-[0_0_100px_rgba(255,255,255,0.1)]">
-            <div className="w-24 h-24 bg-green-50 text-green-600 rounded-full flex items-center justify-center mx-auto mb-8 border border-green-100">
-              <CheckCircle size={56} strokeWidth={2.5} />
-            </div>
-            
-            <p className="text-slate-400 font-black uppercase tracking-[0.3em] text-[10px] mb-4">Acesso Registrado</p>
-            <h3 className="text-5xl font-black text-[#09090b] tracking-tight leading-tight mb-2">{identifiedUser.name}</h3>
-            <p className="text-slate-500 font-medium text-lg mb-12">{identifiedUser.email}</p>
-            
-            <div className="bg-[#09090b] rounded-[30px] p-8 inline-block px-12 shadow-2xl">
-              <p className="text-white font-black text-6xl tabular-nums tracking-tighter">
-                {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-              </p>
+          <div style={{ 
+            backgroundColor: 'white', padding: 'max(40px, 6vh)', borderRadius: '50px', textAlign: 'center', 
+            width: 'min(600px, 90vw)', color: '#0F172A', boxShadow: '0 40px 80px rgba(0,0,0,0.6)'
+          }}>
+            <CheckCircle size={90} color="#03DAC6" style={{ margin: '0 auto 30px' }} />
+            <p style={{ fontWeight: 800, textTransform: 'uppercase', letterSpacing: '4px', color: '#94A3B8', fontSize: '14px' }}>ACESSO CONFIRMADO</p>
+            <h3 style={{ fontSize: 'min(70px, 11vw)', fontWeight: 900, margin: '20px 0 40px', letterSpacing: '-2px' }}>{identifiedUser.name}</h3>
+            <div style={{ backgroundColor: '#0F172A', color: 'white', padding: '25px 45px', borderRadius: '30px', display: 'inline-block', fontSize: 'min(60px, 10vw)', fontWeight: 900 }}>
+              {new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
             </div>
           </div>
         )}
       </main>
 
-      {/* FOOTER: BOTÃO INFERIOR ESQUERDO COM TEXTO */}
-      <footer className="p-8 flex items-end justify-between z-10">
-        {!identifiedUser && (
-          <button 
-            onClick={isCameraActive ? cancelScanning : startScanning}
-            className={`group relative flex items-center gap-4 px-8 h-16 rounded-2xl border transition-all duration-300 z-20 ${
-              isCameraActive 
-                ? 'bg-[#18181b] border-white/10 text-slate-400 hover:bg-white/5 hover:text-white' 
-                : 'bg-red-600 border-red-500 text-white shadow-[0_0_30px_rgba(220,38,38,0.3)] hover:bg-red-500 hover:scale-105 active:scale-95'
-            }`}
-          >
-            {isCameraActive ? (
-              <>
-                <X size={20} strokeWidth={2.5} className="group-hover:text-red-500 transition-colors" />
-                <span className="font-black uppercase tracking-[0.2em] text-xs">Cancelar</span>
-              </>
-            ) : (
-              <>
-                <Camera size={20} strokeWidth={2.5} />
-                <span className="font-black uppercase tracking-[0.2em] text-xs">Registrar Ponto</span>
-              </>
-            )}
-          </button>
-        )}
-        
-        {/* Rodapé info no canto direito */}
-        <div className="text-right ml-auto">
-          <p className="text-[9px] font-black uppercase tracking-[0.5em] text-slate-600">
-            PontoMG Core v1.0
-          </p>
+      {/* FOOTER ALINHADO COM O TEXTO */}
+      <footer style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+        <div style={{ width: '100%', maxWidth: '1100px', display: 'flex', justifyContent: window.innerWidth < 900 ? 'center' : 'flex-start' }}>
+          {!identifiedUser && (
+            <button onClick={isCameraActive ? cancelScanning : startScanning} style={{
+              backgroundColor: isCameraActive ? '#1E293B' : '#6200EE',
+              color: 'white', border: 'none', padding: '25px 50px', borderRadius: '30px',
+              fontSize: 'min(18px, 4.5vw)', fontWeight: 900, textTransform: 'uppercase', cursor: 'pointer',
+              display: 'flex', alignItems: 'center', gap: '20px', width: window.innerWidth < 900 ? '100%' : 'auto',
+              justifyContent: 'center', boxShadow: '0 15px 30px rgba(0,0,0,0.3)'
+            }}>
+              {isCameraActive ? <X size={28} /> : <Camera size={28} />}
+              {isCameraActive ? "CANCELAR" : "INICIAR SCANNER"}
+            </button>
+          )}
         </div>
       </footer>
 
-      {/* Efeitos de Fundo Globais */}
-      <div className="absolute top-0 left-0 w-full h-[500px] bg-red-600/5 blur-[120px] pointer-events-none"></div>
+      <style>{`
+        @keyframes scan { from { top: 20%; } to { top: 80%; } }
+        .animate-spin { animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      `}</style>
     </div>
   );
 }
