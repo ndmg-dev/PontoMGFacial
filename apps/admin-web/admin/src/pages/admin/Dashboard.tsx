@@ -1,114 +1,162 @@
-import { useState, useEffect } from "react";
-import { Clock, UserCheck, Users, Loader2 } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Users, Clock, LogIn, LogOut, Coffee } from "lucide-react";
 
-interface TimeLog {
+interface StatData {
+  presentes: number;
+  batidas: number;
+  equipe: number;
+}
+
+interface LogData {
   id: number;
   employeeName: string;
   recordType: string;
   timestamp: string;
 }
 
-interface Stats {
-  presentes: number;
-  batidas: number;
-  equipe: number;
-}
-
-export default function Dashboard() {
-  const [logs, setLogs] = useState<TimeLog[]>([]);
-  const [stats, setStats] = useState<Stats>({ presentes: 0, batidas: 0, equipe: 0 });
-  const [loading, setLoading] = useState(true);
+export default function DashboardAdmin() {
+  const [stats, setStats] = useState<StatData>({ presentes: 0, batidas: 0, equipe: 0 });
+  const [logs, setLogs] = useState<LogData[]>([]);
 
   const API_URL = "http://10.0.0.232:3333";
 
-  const fetchData = async () => {
+  const loadData = async () => {
     try {
-      // Adicionamos ?t=Date.now() para evitar que o navegador use dados antigos (cache)
-      const t = Date.now();
-      const [logsRes, statsRes] = await Promise.all([
-        fetch(`${API_URL}/api/logs?t=${t}`),
-        fetch(`${API_URL}/api/stats?t=${t}`)
-      ]);
+      const resStats = await fetch(`${API_URL}/api/stats`);
+      setStats(await resStats.json());
 
-      if (!logsRes.ok || !statsRes.ok) throw new Error("Erro na API");
-
-      const logsData = await logsRes.json();
-      const statsData = await statsRes.json();
-
-      setLogs(logsData);
-      setStats(statsData);
-    } catch {
-      console.warn("API Offline...");
-    } finally {
-      setLoading(false);
+      const resLogs = await fetch(`${API_URL}/api/logs`);
+      setLogs(await resLogs.json());
+    } catch (e) {
+      console.error("Erro ao carregar dados do dashboard:", e);
     }
   };
 
   useEffect(() => {
-    fetchData();
-    // Atualiza a cada 3 segundos para você ver o resultado quase instantâneo
-    const interval = setInterval(fetchData, 3000); 
+    loadData();
+    const interval = setInterval(loadData, 10000); // Atualiza a cada 10 segundos
     return () => clearInterval(interval);
   }, []);
 
+  // Helpers visuais
+  const getRecordIcon = (type: string) => {
+    switch (type) {
+      case 'ENTRADA': return <LogIn size={18} color="#03DAC6" />;
+      case 'SAÍDA': return <LogOut size={18} color="#F87171" />;
+      case 'SAÍDA INTERVALO': return <Coffee size={18} color="#FBBF24" />;
+      case 'RETORNO INTERVALO': return <LogIn size={18} color="#3B82F6" />;
+      default: return <Clock size={18} color="#94A3B8" />;
+    }
+  };
+
+  const getRecordColor = (type: string) => {
+    switch (type) {
+      case 'ENTRADA': return '#03DAC6';
+      case 'SAÍDA': return '#F87171';
+      case 'SAÍDA INTERVALO': return '#FBBF24';
+      case 'RETORNO INTERVALO': return '#3B82F6';
+      default: return '#94A3B8';
+    }
+  };
+
   return (
-    <div className="p-8 space-y-8 animate-in fade-in duration-700">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-8 rounded-[32px] border border-slate-200 shadow-sm flex items-center gap-6">
-          <div className="bg-green-100 p-4 rounded-2xl text-green-600"><UserCheck size={32} /></div>
-          <div>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Presentes</p>
-            <h3 className="text-3xl font-black text-slate-800">{stats.presentes}</h3>
+    <div style={{ backgroundColor: '#0F172A', minHeight: '100vh', padding: '40px', color: 'white', fontFamily: 'sans-serif' }}>
+      
+      {/* Header Padronizado */}
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '40px', borderBottom: '1px solid #1E293B', paddingBottom: '20px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <h1 style={{ fontSize: '32px', fontWeight: 900, fontStyle: 'italic', margin: 0, letterSpacing: '-1px' }}>
+            <span style={{ color: '#6B7280' }}>Look</span><span style={{ color: '#03DAC6' }}>In</span>
+          </h1>
+          <p style={{ fontSize: '10px', fontWeight: 'bold', color: '#94A3B8', letterSpacing: '2px', marginTop: '4px' }}>
+            PAINEL GERENCIAL
+          </p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+            <span style={{ color: '#94A3B8', fontSize: '14px', fontWeight: 'bold' }}>VISÃO GERAL</span>
+            <div style={{ backgroundColor: '#1E293B', padding: '10px 20px', borderRadius: '15px', fontSize: '16px', fontWeight: 900 }}>
+              {new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+            </div>
+        </div>
+      </header>
+
+      {/* Cards de Estatísticas */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '25px', marginBottom: '40px' }}>
+        
+        {/* Card: Total da Equipe */}
+        <div style={{ backgroundColor: '#1E293B', padding: '30px', borderRadius: '25px', display: 'flex', flexDirection: 'column', borderLeft: '4px solid #6B7280', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+             <span style={{ color: '#94A3B8', fontSize: '14px', fontWeight: 800, letterSpacing: '1px' }}>EQUIPE TOTAL</span>
+             <Users color="#6B7280" size={24} />
           </div>
+          <span style={{ fontSize: '48px', fontWeight: 900, color: 'white', lineHeight: 1 }}>{stats.equipe}</span>
         </div>
 
-        <div className="bg-white p-8 rounded-[32px] border border-slate-200 shadow-sm flex items-center gap-6">
-          <div className="bg-blue-100 p-4 rounded-2xl text-blue-600"><Clock size={32} /></div>
-          <div>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Batidas</p>
-            <h3 className="text-3xl font-black text-slate-800">{stats.batidas}</h3>
+        {/* Card: Presentes Hoje */}
+        <div style={{ backgroundColor: '#1E293B', padding: '30px', borderRadius: '25px', display: 'flex', flexDirection: 'column', borderLeft: '4px solid #03DAC6', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+             <span style={{ color: '#94A3B8', fontSize: '14px', fontWeight: 800, letterSpacing: '1px' }}>PRESENTES HOJE</span>
+             <div style={{ padding: '6px', backgroundColor: 'rgba(3, 218, 198, 0.1)', borderRadius: '8px' }}>
+                <CheckCircle2 color="#03DAC6" size={20} />
+             </div>
           </div>
+          <span style={{ fontSize: '48px', fontWeight: 900, color: 'white', lineHeight: 1 }}>{stats.presentes}</span>
         </div>
 
-        <div className="bg-white p-8 rounded-[32px] border border-slate-200 shadow-sm flex items-center gap-6">
-          <div className="bg-purple-100 p-4 rounded-2xl text-purple-600"><Users size={32} /></div>
-          <div>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Equipe Total</p>
-            <h3 className="text-3xl font-black text-slate-800">{stats.equipe}</h3>
+        {/* Card: Total de Batidas */}
+        <div style={{ backgroundColor: '#1E293B', padding: '30px', borderRadius: '25px', display: 'flex', flexDirection: 'column', borderLeft: '4px solid #6200EE', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
+           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+             <span style={{ color: '#94A3B8', fontSize: '14px', fontWeight: 800, letterSpacing: '1px' }}>FLUXO DE BATIDAS</span>
+             <Clock color="#6200EE" size={24} />
           </div>
+          <span style={{ fontSize: '48px', fontWeight: 900, color: 'white', lineHeight: 1 }}>{stats.batidas}</span>
         </div>
+
       </div>
 
-      <div className="bg-white rounded-[40px] border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-8 border-b border-slate-100 flex justify-between items-center font-black text-slate-800">
-          FLUXO DE HOJE {loading && <Loader2 className="animate-spin ml-4 text-slate-300" />}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead className="bg-slate-50 text-[11px] font-black text-slate-400 uppercase tracking-widest">
-              <tr>
-                <th className="p-8">Colaborador</th>
-                <th className="p-8">Evento</th>
-                <th className="p-8 text-right">Horário</th>
+      {/* Tabela de Logs */}
+      <div style={{ backgroundColor: '#1E293B', padding: '35px', borderRadius: '30px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
+        <h2 style={{ fontSize: '20px', fontWeight: 900, marginBottom: '25px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+           Últimos Registros
+        </h2>
+
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid #334155', color: '#94A3B8', fontSize: '12px', letterSpacing: '1px' }}>
+                <th style={{ padding: '15px 10px' }}>COLABORADOR</th>
+                <th style={{ padding: '15px 10px' }}>TIPO DE REGISTRO</th>
+                <th style={{ padding: '15px 10px' }}>HORÁRIO</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {logs.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="p-20 text-center text-slate-400 font-bold uppercase text-xs">
-                    Nenhum registro hoje.
-                  </td>
-                </tr>
-              ) : (
-                logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-50 transition-all">
-                    <td className="p-8 font-bold text-slate-700">{log.employeeName}</td>
-                    <td className="p-8 font-bold text-slate-400 uppercase text-[10px]">{log.recordType}</td>
-                    <td className="p-8 font-bold text-slate-800 text-right tabular-nums">
-                      {new Date(log.timestamp).toLocaleTimeString('pt-BR')}
+            <tbody>
+              {logs.map((log) => {
+                // Formata a data (YYYY-MM-DD HH:MM:SS)
+                const dateObj = new Date(log.timestamp.replace(' ', 'T'));
+                const timeStr = dateObj.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+                return (
+                  <tr key={log.id} style={{ borderBottom: '1px solid #334155', transition: 'background-color 0.2s', cursor: 'default' }} onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#0F172A'} onMouseOut={(e) => e.currentTarget.style.backgroundColor = 'transparent'}>
+                    <td style={{ padding: '20px 10px', fontWeight: 'bold' }}>{log.employeeName}</td>
+                    
+                    <td style={{ padding: '20px 10px' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 12px', borderRadius: '12px', backgroundColor: 'rgba(255,255,255,0.03)', border: `1px solid ${getRecordColor(log.recordType)}`, fontSize: '12px', fontWeight: 900, color: getRecordColor(log.recordType) }}>
+                        {getRecordIcon(log.recordType)}
+                        {log.recordType}
+                      </div>
+                    </td>
+                    
+                    <td style={{ padding: '20px 10px', color: '#94A3B8', fontFamily: 'monospace', fontSize: '14px' }}>
+                      {timeStr}
                     </td>
                   </tr>
-                ))
+                );
+              })}
+              
+              {logs.length === 0 && (
+                <tr>
+                   <td colSpan={3} style={{ textAlign: 'center', padding: '40px', color: '#64748B', fontWeight: 'bold' }}>Nenhum registro encontrado hoje.</td>
+                </tr>
               )}
             </tbody>
           </table>
@@ -117,3 +165,6 @@ export default function Dashboard() {
     </div>
   );
 }
+
+// Necessário importar o ícone CheckCircle2 que usei ali em cima no card "Presentes Hoje"
+import { CheckCircle2 } from "lucide-react";
