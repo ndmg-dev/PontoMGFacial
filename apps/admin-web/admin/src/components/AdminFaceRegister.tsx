@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import * as faceapi from "face-api.js";
 import { ScanFace, Camera, ChevronDown, CheckCircle2, Loader2, X, RefreshCw } from "lucide-react";
-import { API_URL } from "../config";
+import { API_URL, fetchApi } from "../config";
+
 
 interface Employee {
   id: string;
@@ -25,13 +26,20 @@ export default function AdminFaceRegister() {
   // 1. CARREGAR DADOS E MODELOS
   const fetchEmployees = async () => {
     try {
-      const res = await fetch(`${API_URL}/employees`);
-      const data: Employee[] = await res.json();
-      setEmployees(data);
+      const res = await fetchApi("/employees");
+      if (res.ok) {
+        const data: Employee[] = await res.json();
+        setEmployees(data);
+      } else {
+        console.error("Erro ao carregar funcionários:", await res.text());
+        setEmployees([]);
+      }
     } catch (err) {
       console.error("Erro ao buscar funcionários:", err);
+      setEmployees([]);
     }
   };
+
 
   useEffect(() => {
     fetchEmployees();
@@ -151,11 +159,11 @@ export default function AdminFaceRegister() {
 
     try {
       setStatus("Salvando biometria...");
-      const response = await fetch(`${API_URL}/employees/${selectedEmpId}/face`, {
+      const response = await fetchApi(`/employees/${selectedEmpId}/face`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ faceDescriptor: faceDescriptorArray }),
       });
+
 
       if (response.ok) {
         setSuccess(true);

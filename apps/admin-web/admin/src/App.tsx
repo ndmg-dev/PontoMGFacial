@@ -1,8 +1,9 @@
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { setActorData } from "./config";
 
 // Importação das suas páginas
-//import Login from "./pages/Login";
+import Login from "./pages/Login";
 import Dashboard from "./pages/admin/Dashboard";
 import Team from "./pages/admin/Team";
 import Profile from "./pages/admin/Profile";
@@ -17,8 +18,12 @@ export default function App() {
   const [loading, setLoading] = React.useState<boolean>(true);
 
   React.useEffect(() => {
-    // const token = localStorage.getItem("lookin_token");
-    setAuth(true); // TODO: Reativar quando o Login for implementado
+    const token = localStorage.getItem("lookin_token");
+    if (token) {
+      setAuth(true);
+    } else {
+      setAuth(false);
+    }
     setLoading(false);
   }, []);
 
@@ -41,7 +46,10 @@ export default function App() {
             <Route path="*" element={<Navigate to="/admin/dashboard" />} />
           </Route>
         ) : (
-          <Route path="*" element={<Navigate to="/login" />} />
+          <>
+            <Route path="/login" element={<Login />} />
+            <Route path="*" element={<Navigate to="/login" />} />
+          </>
         )}
       </Routes>
     </BrowserRouter>

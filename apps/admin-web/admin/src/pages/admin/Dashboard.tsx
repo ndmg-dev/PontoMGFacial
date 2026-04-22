@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { API_URL } from "../../config";
+import { API_URL, fetchApi } from "../../config";
+
 import { Users, Clock, LogIn, LogOut, Coffee, Activity } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -31,22 +32,26 @@ export default function DashboardAdmin() {
 
   const loadData = useCallback(async () => {
     try {
-      const resStats = await fetch(`${API_URL}/api/stats`);
-      setStats(await resStats.json());
+      const resStats = await fetchApi("/api/stats");
+      if (resStats.ok) setStats(await resStats.json());
 
-      const resLogs = await fetch(`${API_URL}/api/logs`);
-      setLogs(await resLogs.json());
+      const resLogs = await fetchApi("/api/logs");
+      if (resLogs.ok) setLogs(await resLogs.json());
 
-      const resAnalytics = await fetch(`${API_URL}/api/analytics/dashboard`);
-      const analyticsData = await resAnalytics.json();
-      setChartData(analyticsData.chartData);
-      setAlerts(analyticsData.alerts);
+      const resAnalytics = await fetchApi("/api/analytics/dashboard");
+      if (resAnalytics.ok) {
+        const analyticsData = await resAnalytics.json();
+        setChartData(analyticsData.chartData || []);
+        setAlerts(analyticsData.alerts || { incompleteBatidas: 0, absencesToday: 0 });
+      }
     } catch (e) {
+
       console.error("Erro ao carregar dados do dashboard:", e);
     } finally {
       setLoading(false);
     }
   }, []);
+
 
   useEffect(() => {
     const triggerLoad = () => {

@@ -6,9 +6,16 @@ import {
   Plus, 
   ShieldCheck, 
   Clock,
-  Activity
+  Activity,
+  MapPin,
+  Globe,
+  Mail,
+  MessageSquare
 } from 'lucide-react';
-import { API_URL } from "../../config";
+
+
+import { API_URL, getActorName, fetchApi } from "../../config";
+
 
 interface Holiday {
   id: string;
@@ -30,7 +37,33 @@ export default function SettingsPage() {
   const [companyName, setCompanyName] = useState("");
   const [companyCnpj, setCompanyCnpj] = useState("");
   const [companyAddress, setCompanyAddress] = useState("");
+  const [allowedIp, setAllowedIp] = useState("");
+  const [companyLat, setCompanyLat] = useState("");
+  const [companyLong, setCompanyLong] = useState("");
+  const [allowedRadius, setAllowedRadius] = useState(50);
+  
+  // SMTP
+  const [smtpHost, setSmtpHost] = useState("");
+  const [smtpPort, setSmtpPort] = useState("587");
+  const [smtpUser, setSmtpUser] = useState("");
+  const [smtpPass, setSmtpPass] = useState("");
+  const [smtpFrom, setSmtpFrom] = useState("");
+
+  // WhatsApp (Evolution API)
+  const [wsUrl, setWsUrl] = useState("");
+  const [wsToken, setWsToken] = useState("");
+  const [wsInstance, setWsInstance] = useState("");
+
+  // EmailJS
+  const [ejsServiceId, setEjsServiceId] = useState("");
+  const [ejsTemplateId, setEjsTemplateId] = useState("");
+  const [ejsPublicKey, setEjsPublicKey] = useState("");
+  const [ejsPrivateKey, setEjsPrivateKey] = useState("");
+
   const [savingSettings, setSavingSettings] = useState(false);
+
+
+
 
   // Auditoria
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -48,7 +81,7 @@ export default function SettingsPage() {
 
   const fetchHolidays = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/holidays`);
+      const res = await fetchApi("/api/holidays");
       const data = await res.json();
       setHolidays(data);
     } catch (error) {
@@ -58,9 +91,10 @@ export default function SettingsPage() {
     }
   };
 
+
   const fetchSettings = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/settings`);
+      const res = await fetchApi("/api/settings");
       const data = await res.json();
       
       const tolerance = data.find((s: any) => s.key === 'DEADLINE_TOLERANCE');
@@ -75,20 +109,50 @@ export default function SettingsPage() {
       const address = data.find((s: any) => s.key === 'COMPANY_ADDRESS');
       if (address) setCompanyAddress(address.value);
 
+      const ip = data.find((s: any) => s.key === 'ALLOWED_IP');
+      if (ip) setAllowedIp(ip.value);
+
+      const lat = data.find((s: any) => s.key === 'COMPANY_LAT');
+      if (lat) setCompanyLat(lat.value);
+
+      const long = data.find((s: any) => s.key === 'COMPANY_LONG');
+      if (long) setCompanyLong(long.value);
+
+      const radius = data.find((s: any) => s.key === 'ALLOWED_RADIUS_METERS');
+      if (radius) setAllowedRadius(parseInt(radius.value));
+
+      setSmtpHost(data.find((s: any) => s.key === 'SMTP_HOST')?.value || "");
+      setSmtpPort(data.find((s: any) => s.key === 'SMTP_PORT')?.value || "587");
+      setSmtpUser(data.find((s: any) => s.key === 'SMTP_USER')?.value || "");
+      setSmtpPass(data.find((s: any) => s.key === 'SMTP_PASS')?.value || "");
+      setSmtpFrom(data.find((s: any) => s.key === 'SMTP_FROM')?.value || "");
+
+      setWsUrl(data.find((s: any) => s.key === 'WHATSAPP_URL')?.value || "");
+      setWsToken(data.find((s: any) => s.key === 'WHATSAPP_TOKEN')?.value || "");
+      setWsInstance(data.find((s: any) => s.key === 'WHATSAPP_INSTANCE')?.value || "");
+
+      setEjsServiceId(data.find((s: any) => s.key === 'EMAILJS_SERVICE_ID')?.value || "");
+      setEjsTemplateId(data.find((s: any) => s.key === 'EMAILJS_TEMPLATE_ID')?.value || "");
+      setEjsPublicKey(data.find((s: any) => s.key === 'EMAILJS_PUBLIC_KEY')?.value || "");
+      setEjsPrivateKey(data.find((s: any) => s.key === 'EMAILJS_PRIVATE_KEY')?.value || "");
+
+
     } catch (error) {
       console.error("Erro ao buscar configurações:", error);
     }
   };
 
+
   const fetchAuditLogs = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/audit`);
+      const res = await fetchApi("/api/audit");
       const data = await res.json();
       setAuditLogs(data);
     } catch (error) {
       console.error("Erro ao buscar auditoria:", error);
     }
   };
+
 
   useEffect(() => {
     fetchHolidays();
@@ -97,24 +161,40 @@ export default function SettingsPage() {
   }, [activeTab]);
 
   const handleSaveAllSettings = async () => {
-    const adminData = JSON.parse(localStorage.getItem('lookin_admin') || '{}');
-    const actorName = adminData.name || 'Admin';
+    const actorName = getActorName();
 
     setSavingSettings(true);
     try {
-      const res = await fetch(`${API_URL}/api/settings`, {
+      const res = await fetchApi("/api/settings", {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           entries: { 
             DEADLINE_TOLERANCE: deadlineTolerance,
             COMPANY_NAME: companyName,
             COMPANY_CNPJ: companyCnpj,
-            COMPANY_ADDRESS: companyAddress
+            COMPANY_ADDRESS: companyAddress,
+            ALLOWED_IP: allowedIp,
+            COMPANY_LAT: companyLat,
+            COMPANY_LONG: companyLong,
+            ALLOWED_RADIUS_METERS: allowedRadius,
+            SMTP_HOST: smtpHost,
+            SMTP_PORT: smtpPort,
+            SMTP_USER: smtpUser,
+            SMTP_PASS: smtpPass,
+            SMTP_FROM: smtpFrom,
+            WHATSAPP_URL: wsUrl,
+            WHATSAPP_TOKEN: wsToken,
+            WHATSAPP_INSTANCE: wsInstance,
+            EMAILJS_SERVICE_ID: ejsServiceId,
+            EMAILJS_TEMPLATE_ID: ejsTemplateId,
+            EMAILJS_PUBLIC_KEY: ejsPublicKey,
+            EMAILJS_PRIVATE_KEY: ejsPrivateKey
           },
           actorName
+
         })
       });
+
 
       if (res.ok) {
         alert("Configurações atualizadas com sucesso!");
@@ -135,14 +215,13 @@ export default function SettingsPage() {
 
     setSaving(true);
     try {
-      const adminData = JSON.parse(localStorage.getItem('lookin_admin') || '{}');
-      const actorName = adminData.name || 'Admin';
+      const actorName = getActorName();
 
-      const res = await fetch(`${API_URL}/api/holidays`, {
+      const res = await fetchApi("/api/holidays", {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newHolidayName, date: newHolidayDate, actorName })
       });
+
 
       if (res.ok) {
         setNewHolidayName("");
@@ -162,12 +241,39 @@ export default function SettingsPage() {
     if (!window.confirm("Deseja realmente excluir este feriado?")) return;
 
     try {
-      await fetch(`${API_URL}/api/holidays/${id}`, { method: 'DELETE' });
+      await fetchApi(`/api/holidays/${id}`, { method: 'DELETE' });
       fetchHolidays();
+
     } catch (error) {
       console.error("Erro ao excluir feriado:", error);
     }
   };
+
+  const detectCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      alert("Seu navegador não suporta geolocalização.");
+      return;
+    }
+    
+    navigator.geolocation.getCurrentPosition((pos) => {
+      setCompanyLat(pos.coords.latitude.toString());
+      setCompanyLong(pos.coords.longitude.toString());
+    }, (err) => {
+      alert("Erro ao obter localização: " + err.message);
+    });
+  };
+
+  const detectCurrentIP = async () => {
+    try {
+      // Usamos um serviço externo simples para pegar o IP público
+      const res = await fetch('https://api.ipify.org?format=json');
+      const data = await res.json();
+      setAllowedIp(data.ip);
+    } catch (error) {
+      alert("Erro ao detectar IP. Verifique sua conexão.");
+    }
+  };
+
 
   return (
     <div className="flex flex-col gap-8 w-full text-slate-200 relative pb-20">
@@ -357,7 +463,215 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            {/* BOTÃO GLOBAL DE SALVAMENTO */}
+            <div className="bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2.5rem] p-8 shadow-2xl">
+              <div className="flex items-center gap-3 mb-6">
+                 <ShieldCheck className="w-6 h-6 text-rose-500" />
+                 <h2 className="text-xl font-bold text-white tracking-tight">Segurança e Redes</h2>
+              </div>
+              
+              <div className="space-y-6">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">IP Público do Wi-Fi (Opcional)</label>
+                    <button 
+                      onClick={detectCurrentIP}
+                      className="text-[9px] font-black text-[#03DAC6] hover:underline flex items-center gap-1"
+                    >
+                      <Globe size={10} /> DETECTAR MEU IP
+                    </button>
+                  </div>
+                  <input 
+                    type="text" 
+                    value={allowedIp}
+                    onChange={(e) => setAllowedIp(e.target.value)}
+                    placeholder="Ex: 187.54.21.10"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                  />
+                  <p className="text-[9px] text-slate-600 pl-1 italic">Deixe vazio para permitir qualquer rede.</p>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Coordenadas da Empresa</label>
+                    <button 
+                      onClick={detectCurrentLocation}
+                      className="text-[9px] font-black text-[#03DAC6] hover:underline flex items-center gap-1"
+                    >
+                      <MapPin size={10} /> CAPTURAR MINHA POSIÇÃO
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Latitude</label>
+                      <input 
+                        type="text" 
+                        value={companyLat}
+                        onChange={(e) => setCompanyLat(e.target.value)}
+                        placeholder="-23.5505"
+                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-[8px] font-black text-slate-600 uppercase tracking-widest">Longitude</label>
+                      <input 
+                        type="text" 
+                        value={companyLong}
+                        onChange={(e) => setCompanyLong(e.target.value)}
+                        placeholder="-46.6333"
+                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Raio de Tolerância (Metros)</label>
+                  <div className="flex items-center gap-4">
+                    <input 
+                      type="range" min="10" max="500" step="10"
+                      value={allowedRadius}
+                      onChange={(e) => setAllowedRadius(parseInt(e.target.value))}
+                      className="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-rose-500"
+                    />
+                    <span className="text-sm font-black text-rose-500 whitespace-nowrap w-16">{allowedRadius}m</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2.5rem] p-8 shadow-2xl">
+              <div className="flex items-center gap-3 mb-6">
+                 <Mail className="w-6 h-6 text-indigo-400" />
+                 <h2 className="text-xl font-bold text-white tracking-tight">E-mail via EmailJS (API)</h2>
+              </div>
+              
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Service ID</label>
+                    <input 
+                      type="text" value={ejsServiceId} onChange={(e) => setEjsServiceId(e.target.value)}
+                      placeholder="service_xxxxx"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Template ID</label>
+                    <input 
+                      type="text" value={ejsTemplateId} onChange={(e) => setEjsTemplateId(e.target.value)}
+                      placeholder="template_xxxxx"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Public Key</label>
+                    <input 
+                      type="text" value={ejsPublicKey} onChange={(e) => setEjsPublicKey(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Private Key</label>
+                    <input 
+                      type="password" value={ejsPrivateKey} onChange={(e) => setEjsPrivateKey(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-500 italic">Dica: O template no EmailJS deve usar as variáveis {"{{subject}}"}, {"{{to_email}}"} e {"{{message_html}}"}.</p>
+              </div>
+            </div>
+
+            <div className="bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2.5rem] p-8 shadow-2xl">
+              <div className="flex items-center gap-3 mb-6">
+                 <Mail className="w-6 h-6 text-cyan-400" />
+                 <h2 className="text-xl font-bold text-white tracking-tight">Servidor de E-mail (SMTP Legado)</h2>
+              </div>
+
+              
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="col-span-2 flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Host SMTP</label>
+                    <input 
+                      type="text" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)}
+                      placeholder="smtp.gmail.com"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Porta</label>
+                    <input 
+                      type="text" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)}
+                      placeholder="587"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Usuário / E-mail</label>
+                    <input 
+                      type="text" value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Senha</label>
+                    <input 
+                      type="password" value={smtpPass} onChange={(e) => setSmtpPass(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">E-mail de Origem (From)</label>
+                  <input 
+                    type="text" value={smtpFrom} onChange={(e) => setSmtpFrom(e.target.value)}
+                    placeholder="ponto@empresa.com"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2.5rem] p-8 shadow-2xl">
+              <div className="flex items-center gap-3 mb-6">
+                 <MessageSquare className="w-6 h-6 text-green-400" />
+                 <h2 className="text-xl font-bold text-white tracking-tight">WhatsApp (Evolution API)</h2>
+              </div>
+              
+              <div className="space-y-4">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">URL da API</label>
+                  <input 
+                    type="text" value={wsUrl} onChange={(e) => setWsUrl(e.target.value)}
+                    placeholder="https://api.suaempresa.com"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">API Key (Token)</label>
+                    <input 
+                      type="password" value={wsToken} onChange={(e) => setWsToken(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Nome da Instância</label>
+                    <input 
+                      type="text" value={wsInstance} onChange={(e) => setWsInstance(e.target.value)}
+                      placeholder="EmpresaPonto"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:border-[#03DAC6] outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="bg-[#03DAC6]/5 p-2 rounded-[2.5rem] border border-[#03DAC6]/10">
                 <button 
                   onClick={handleSaveAllSettings}

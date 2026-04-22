@@ -15,7 +15,8 @@ import {
   CheckCircle2,
   TrendingUp
 } from 'lucide-react';
-import { API_URL } from "../../config";
+import { API_URL, getActorName, fetchApi } from "../../config";
+
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -57,6 +58,14 @@ export default function ReportsAdmin() {
   const [reportMonth, setReportMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
   const [isFrozen, setIsFrozen] = useState(false);
   const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
+  
+  // Estados para Ajuste Manual de Ponto
+  const [editingDay, setEditingDay] = useState<any>(null);
+  const [manualTime, setManualTime] = useState("");
+  const [manualType, setManualType] = useState("Entrada");
+  const [manualReason, setManualReason] = useState("");
+  const [savingManual, setSavingManual] = useState(false);
+
 
   const toggleDate = (dateKey: string) => {
     setCollapsedDates(prev => ({ ...prev, [dateKey]: !prev[dateKey] }));
@@ -64,7 +73,7 @@ export default function ReportsAdmin() {
   // 1. Carregar lista de funcionários para o filtro
   const fetchEmployees = async () => {
     try {
-      const res = await fetch(`${API_URL}/employees`);
+      const res = await fetchApi("/employees");
       const data = await res.json();
       setEmployees(data);
     } catch (error) {
@@ -72,18 +81,18 @@ export default function ReportsAdmin() {
     }
   };
 
+
   // 2. Carregar Analytics (Banco de Horas)
   const fetchAnalytics = async () => {
     setLoading(true);
     try {
-      // Usamos as datas de início e fim do mês selecionado
       const year = reportMonth.split('-')[0];
       const month = reportMonth.split('-')[1];
       const startDate = `${reportMonth}-01`;
       const endDate = new Date(Number(year), Number(month), 0).toISOString().split('T')[0];
 
-      const url = `${API_URL}/api/reports/analytics?employeeId=${selectedEmpId}&startDate=${startDate}&endDate=${endDate}`;
-      const res = await fetch(url);
+      const url = `/api/reports/analytics?employeeId=${selectedEmpId}&startDate=${startDate}&endDate=${endDate}`;
+      const res = await fetchApi(url);
       const data = await res.json();
       
       setAnalytics(data.days || []);
@@ -96,9 +105,10 @@ export default function ReportsAdmin() {
     }
   };
 
+
   const fetchCompanyInfo = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/settings`);
+      const res = await fetchApi("/api/settings");
       const data = await res.json();
       setCompanyInfo({
         name: data.find((s: any) => s.key === 'COMPANY_NAME')?.value || 'LOOKIN TECH LTDA',
@@ -109,6 +119,7 @@ export default function ReportsAdmin() {
       console.error(e);
     }
   };
+
 
   useEffect(() => {
     fetchEmployees();
@@ -148,7 +159,7 @@ export default function ReportsAdmin() {
     
     // Busca histórico
     try {
-      const res = await fetch(`${API_URL}/api/justifications/${day.employeeId}/${day.date}`);
+      const res = await fetchApi(`/api/justifications/${day.employeeId}/${day.date}`);
       const data = await res.json();
       setJustificationHistory(data);
     } catch (error) {
@@ -156,25 +167,24 @@ export default function ReportsAdmin() {
     }
   };
 
+
   const handleSaveJustification = async () => {
     if (!justifyingDay || !justificationReason.trim()) return;
     
     setSavingJustification(true);
     try {
-      const adminData = JSON.parse(localStorage.getItem('lookin_admin') || '{}');
-      
-      const response = await fetch(`${API_URL}/api/justifications`, {
+      const response = await fetchApi("/api/justifications", {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           employeeId: justifyingDay.employeeId,
           date: justifyingDay.date,
           reason: justificationReason,
           type: justificationType,
           isGestorOverride,
-          approvedBy: adminData.name || 'Gestor'
+          approvedBy: getActorName()
         })
       });
+
 
       if (response.ok) {
         setJustifyingDay(null);
@@ -187,6 +197,85 @@ export default function ReportsAdmin() {
       setSavingJustification(false);
     }
   };
+
+  const handleDeleteJustification = async (id: string) => {
+    if (!confirm("Tem certeza que deseja excluir esta justificativa?")) return;
+    
+    try {
+      const res = await fetchApi(`/api/justifications/${id}?actorName=${getActorName()}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        setJustificationHistory(prev => prev.filter(j => j.id !== id));
+        fetchAnalytics();
+      }
+    } catch (error) {
+      console.error("Erro ao excluir justificativa:", error);
+    }
+  };
+
+
+  const handleOpenManual = (day: any) => {
+    setEditingDay(day);
+    setManualTime("");
+    setManualType("Entrada");
+    setManualReason("");
+  };
+
+  const handleSaveManual = async (logId?: string) => {
+    if (!editingDay) return;
+    setSavingManual(true);
+    
+    try {
+      const url = logId ? `/api/timeLogs/${logId}` : '/api/timeLogs';
+      const method = logId ? 'PATCH' : 'POST';
+      
+      const [h, m] = manualTime.split(':');
+      const timestamp = new Date(editingDay.date + 'T12:00:00');
+      timestamp.setHours(parseInt(h), parseInt(m), 0, 0);
+
+      const res = await fetchApi(url, {
+        method,
+        body: JSON.stringify({
+          employeeId: editingDay.employeeId,
+          timestamp: timestamp.toISOString(),
+          recordType: manualType,
+          reason: manualReason,
+          actorName: getActorName()
+        })
+      });
+
+
+      if (res.ok) {
+        setManualTime("");
+        setManualReason("");
+        // Atualiza os dados do dia no estado local para feedback imediato ou recarrega tudo
+        fetchAnalytics();
+      }
+    } catch (error) {
+      console.error("Erro ao salvar ajuste manual:", error);
+    } finally {
+      setSavingManual(false);
+    }
+  };
+
+  const handleDeleteManual = async (logId: string) => {
+    if (!confirm("Tem certeza que deseja excluir este registro de ponto?")) return;
+    
+    try {
+      const res = await fetchApi(`/api/timeLogs/${logId}?actorName=${getActorName()}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        fetchAnalytics();
+      }
+    } catch (error) {
+      console.error("Erro ao excluir ponto:", error);
+    }
+  };
+
+
+
 
   // 4. Geração de Relatórios PDF
   // 4. Geração de Relatórios PDF (V7.0 - Premium)
@@ -538,12 +627,22 @@ export default function ReportsAdmin() {
                                    {item.justification || '-'}
                                 </span>
                              </div>
-                             <button 
-                               onClick={() => handleOpenJustify(item)}
-                               className="p-2 hover:bg-slate-800 rounded-xl text-slate-600 hover:text-[#03DAC6] transition-all"
-                             >
-                                <Pencil size={14} />
-                             </button>
+                             <div className="flex items-center gap-2">
+                                <button 
+                                  onClick={() => handleOpenManual(item)}
+                                  className="p-2 hover:bg-slate-800 rounded-xl text-slate-600 hover:text-[#03DAC6] transition-all"
+                                  title="Ajuste Manual de Ponto"
+                                >
+                                   <Clock size={14} />
+                                </button>
+                                <button 
+                                  onClick={() => handleOpenJustify(item)}
+                                  className="p-2 hover:bg-slate-800 rounded-xl text-slate-600 hover:text-[#03DAC6] transition-all"
+                                  title="Justificar Dia"
+                                >
+                                   <Pencil size={14} />
+                                </button>
+                             </div>
                           </div>
                         </td>
                      </tr>
@@ -625,6 +724,40 @@ export default function ReportsAdmin() {
 
                 </div>
 
+                {/* HISTÓRICO DE JUSTIFICATIVAS */}
+                {justificationHistory.length > 0 && (
+                  <div className="mb-6">
+                    <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Histórico</label>
+                    <div className="space-y-2 max-h-40 overflow-y-auto pr-2 custom-scrollbar">
+                      {justificationHistory.map((j: any) => (
+                        <div key={j.id} className="p-3 bg-slate-800/50 border border-slate-700/50 rounded-xl flex items-start justify-between gap-3 group/hist">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className={`text-[8px] font-black px-1.5 py-0.5 rounded ${
+                                j.type === 'FERIAS' ? 'bg-purple-500/20 text-purple-400' : 
+                                j.type === 'FOLGA' ? 'bg-amber-500/20 text-amber-400' : 'bg-cyan-500/20 text-cyan-400'
+                              }`}>
+                                {j.type}
+                              </span>
+                              <span className="text-[9px] text-slate-500 font-bold">{new Date(j.createdAt).toLocaleDateString('pt-BR')}</span>
+                            </div>
+                            <p className="text-xs text-slate-300 leading-relaxed">{j.reason}</p>
+                            <p className="text-[8px] text-slate-500 mt-1 uppercase font-bold tracking-tighter">Aprovado por: {j.approvedBy || 'Admin'}</p>
+                          </div>
+                          {j.active && (
+                            <button 
+                              onClick={() => handleDeleteJustification(j.id)}
+                              className="p-1.5 text-slate-600 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all"
+                            >
+                              <XCircle size={14} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex gap-3">
                   <button 
                     onClick={() => setJustifyingDay(null)}
@@ -642,6 +775,102 @@ export default function ReportsAdmin() {
                   </button>
                 </div>
               </div>
+        </div>
+      )}
+      {/* Modal de Ajuste Manual de Ponto */}
+      {editingDay && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 p-6 rounded-2xl w-full max-w-lg shadow-2xl">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-10 h-10 rounded-xl bg-[#03DAC6]/20 flex items-center justify-center text-[#03DAC6]">
+                <Clock size={20} />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-white">Ajuste Manual de Ponto</h3>
+                <p className="text-xs text-slate-400">{editingDay.employeeName} - {new Date(editingDay.date + 'T12:00:00').toLocaleDateString('pt-BR')}</p>
+              </div>
+            </div>
+
+            {/* LISTA DE BATIDAS EXISTENTES */}
+            <div className="mb-6">
+              <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Batidas do Dia</label>
+              <div className="space-y-2">
+                {editingDay.items.length === 0 ? (
+                  <p className="text-xs text-slate-600 italic py-2">Nenhum registro para este dia.</p>
+                ) : (
+                  editingDay.items.map((log: any) => (
+                    <div key={log.id} className="p-3 bg-slate-800/50 border border-slate-700/50 rounded-xl flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                        <span className="text-sm font-mono font-black text-white">
+                          {new Date(log.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        <span className="text-[10px] font-black text-[#03DAC6] uppercase">{log.recordType}</span>
+                      </div>
+                      <button 
+                        onClick={() => handleDeleteManual(log.id)}
+                        className="p-1.5 text-slate-600 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all"
+                      >
+                        <XCircle size={14} />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* FORMULÁRIO DE ADIÇÃO */}
+            <div className="p-4 bg-slate-800/30 border border-slate-700/50 rounded-2xl mb-6">
+              <h4 className="text-[10px] font-black text-[#03DAC6] uppercase tracking-widest mb-4">Nova Batida</h4>
+              <div className="grid grid-cols-2 gap-4 mb-4">
+                <div>
+                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-2">Horário</label>
+                  <input 
+                    type="time" 
+                    value={manualTime}
+                    onChange={(e) => setManualTime(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-white text-sm outline-none focus:border-[#03DAC6]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black text-slate-500 uppercase mb-2">Tipo</label>
+                  <select 
+                    value={manualType}
+                    onChange={(e) => setManualType(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-white text-sm outline-none focus:border-[#03DAC6]"
+                  >
+                    <option>Entrada</option>
+                    <option>Saída Almoço</option>
+                    <option>Retorno</option>
+                    <option>Saída</option>
+                  </select>
+                </div>
+              </div>
+              <label className="block text-[10px] font-black text-slate-500 uppercase mb-2">Observação / Motivo</label>
+              <input 
+                type="text" 
+                value={manualReason}
+                onChange={(e) => setManualReason(e.target.value)}
+                placeholder="Ex: Esqueceu de bater..."
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-white text-sm outline-none focus:border-[#03DAC6]"
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button 
+                onClick={() => setEditingDay(null)}
+                className="flex-1 py-3 rounded-xl bg-slate-800 text-slate-400 font-bold text-xs hover:bg-slate-700 transition-all uppercase"
+              >
+                Fechar
+              </button>
+              <button 
+                onClick={() => handleSaveManual()}
+                disabled={savingManual || !manualTime}
+                className="flex-1 py-3 rounded-xl bg-[#03DAC6] text-slate-900 font-bold text-xs hover:bg-[#02bfaa] transition-all uppercase disabled:opacity-50"
+              >
+                {savingManual ? 'Salvando...' : 'Adicionar'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

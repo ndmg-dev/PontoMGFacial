@@ -8,6 +8,7 @@ import {
   ScanFace,
   Settings
 } from "lucide-react"; 
+import { getActorName, getActorPicture } from "../../config";
 
 export default function Layout() {
   const location = useLocation();
@@ -22,7 +23,7 @@ export default function Layout() {
   ];
 
   return (
-    <div className="flex min-h-screen bg-[#0B1120] text-slate-300 font-sans">
+    <div className="flex h-screen bg-[#0B1120] text-slate-300 font-sans">
       
       <aside className="w-64 bg-[#111827] border-r border-slate-800 flex flex-col transition-all duration-300">
         
@@ -66,18 +67,23 @@ export default function Layout() {
 
         <div className="p-4 border-t border-slate-800">
           <div className="flex items-center gap-3 px-2 mb-4">
-            <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center border-2 border-slate-600">
-              <span className="text-sm font-bold text-white">E</span>
+            <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center border-2 border-[#03DAC6]/50 shadow-[0_0_10px_rgba(3,218,198,0.2)] overflow-hidden">
+              {getActorPicture() ? (
+                <img src={getActorPicture()!} alt={getActorName()} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+              ) : (
+                <span className="text-sm font-bold text-[#03DAC6]">{getActorName().charAt(0).toUpperCase()}</span>
+              )}
             </div>
             <div className="overflow-hidden">
-              <p className="text-sm font-bold text-white truncate">Eduardo</p>
-              <p className="text-xs font-semibold text-slate-500 tracking-wider truncate">GESTOR</p>
+              <p className="text-sm font-bold text-white truncate">{getActorName()}</p>
+              <p className="text-[10px] font-black text-slate-500 tracking-widest truncate uppercase">GESTOR</p>
             </div>
           </div>
           
           <button 
             onClick={() => {
               localStorage.removeItem("lookin_token");
+              localStorage.removeItem("lookin_admin");
               window.location.href = "/login";
             }}
             className="flex items-center w-full px-4 py-2 text-sm font-medium text-slate-400 rounded-lg hover:text-red-400 hover:bg-red-400/10 transition-colors group"

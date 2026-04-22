@@ -1,13 +1,23 @@
 import { useState } from "react";
 import { UserCircle, Mail, Phone, Lock, Save, Camera, ShieldCheck } from "lucide-react";
+import { setActorData } from "../../config";
 
 export default function ProfileAdmin() {
   // Simulando os dados do usuário logado
-  const [userData, setUserData] = useState({
-    name: "Eduardo Silva",
-    email: "eduardo@lookin.com.br",
-    phone: "(87) 99999-9999",
-    role: "MASTER ADMIN"
+  const [userData, setUserData] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("lookin_admin") || "{}");
+      return {
+        name: stored.name || "Eduardo Silva",
+        email: stored.email || "eduardo@lookin.com.br",
+        phone: stored.phone || "(87) 99999-9999",
+        role: stored.role || "MASTER ADMIN",
+        picture: stored.picture || null,
+        phone: stored.phone || "(87) 99999-9999"
+      };
+    } catch {
+      return { name: "Eduardo Silva", email: "eduardo@lookin.com.br", phone: "(87) 99999-9999", role: "MASTER ADMIN" };
+    }
   });
 
   return (
@@ -38,7 +48,11 @@ export default function ProfileAdmin() {
             {/* Avatar / Foto */}
             <div className="relative mt-8 mb-6 group cursor-pointer">
               <div className="w-32 h-32 rounded-full bg-slate-900 border-4 border-slate-800 flex items-center justify-center text-4xl font-black text-white shadow-2xl z-10 relative overflow-hidden transition-all group-hover:border-[#03DAC6]/50">
-                {userData.name.charAt(0)}
+                {userData.picture ? (
+                  <img src={userData.picture} alt={userData.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                ) : (
+                  userData.name.charAt(0).toUpperCase()
+                )}
                 
                 {/* Overlay de Câmera no Hover */}
                 <div className="absolute inset-0 bg-slate-900/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -69,7 +83,11 @@ export default function ProfileAdmin() {
             Informações Pessoais
           </h3>
 
-          <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
+          <form className="space-y-6" onSubmit={(e) => {
+            e.preventDefault();
+            setActorData({ name: userData.name, email: userData.email, role: userData.role, picture: userData.picture, phone: userData.phone });
+            alert("Perfil salvo com sucesso!");
+          }}>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Input: Nome */}
@@ -118,42 +136,6 @@ export default function ProfileAdmin() {
                   onChange={(e) => setUserData({...userData, email: e.target.value})}
                   className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-12 pr-4 py-3.5 text-slate-200 font-medium focus:outline-none focus:border-[#03DAC6] transition-all" 
                 />
-              </div>
-            </div>
-
-            <h3 className="text-xl font-bold text-white mb-6 pt-6 border-t border-slate-700/50">
-              Segurança
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Input: Nova Senha */}
-              <div>
-                <label className="block text-xs font-bold text-slate-400 tracking-wider mb-2 ml-1">NOVA SENHA</label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                    <Lock className="w-5 h-5 text-slate-500" />
-                  </div>
-                  <input 
-                    type="password" 
-                    placeholder="••••••••"
-                    className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-12 pr-4 py-3.5 text-slate-200 font-medium focus:outline-none focus:border-[#03DAC6] transition-all" 
-                  />
-                </div>
-              </div>
-
-              {/* Input: Confirmar Senha */}
-              <div>
-                <label className="block text-xs font-bold text-slate-400 tracking-wider mb-2 ml-1">CONFIRMAR SENHA</label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                    <Lock className="w-5 h-5 text-slate-500" />
-                  </div>
-                  <input 
-                    type="password" 
-                    placeholder="••••••••"
-                    className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-12 pr-4 py-3.5 text-slate-200 font-medium focus:outline-none focus:border-[#03DAC6] transition-all" 
-                  />
-                </div>
               </div>
             </div>
 

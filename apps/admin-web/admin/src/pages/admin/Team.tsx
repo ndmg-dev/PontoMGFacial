@@ -13,7 +13,8 @@ import {
   X
 } from "lucide-react";
 
-import { API_URL } from "../../config";
+import { API_URL, getActorName, fetchApi } from "../../config";
+
 
 interface Employee {
   id: string;
@@ -44,13 +45,14 @@ export default function TeamAdmin() {
 
   const fetchTeam = async () => {
     try {
-      const res = await fetch(`${API_URL}/employees`);
+      const res = await fetchApi("/employees");
       const data = await res.json();
       setTeam(data);
     } catch (error) {
       console.error("Erro ao carregar equipe:", error);
     }
   };
+
 
   useEffect(() => {
     fetchTeam();
@@ -93,15 +95,15 @@ export default function TeamAdmin() {
       role, 
       workload: parseFloat(workload),
       startTime,
-      lunchDuration: parseInt(lunchDuration)
+      lunchDuration: parseInt(lunchDuration),
+      actorName: getActorName()
     };
     const method = editingId ? "PATCH" : "POST";
-    const url = editingId ? `${API_URL}/employees/${editingId}` : `${API_URL}/employees`;
+    const url = editingId ? `/employees/${editingId}` : '/employees';
 
     try {
-      const res = await fetch(url, {
+      const res = await fetchApi(url, {
         method,
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
@@ -118,16 +120,21 @@ export default function TeamAdmin() {
     }
   };
 
+
   const handleDelete = async (id: string) => {
     if (!window.confirm("Tem certeza que deseja remover este membro?")) return;
     try {
-      const res = await fetch(`${API_URL}/employees/${id}`, { method: "DELETE" });
+      const res = await fetchApi(`/employees/${id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ actorName: getActorName() })
+      });
       if (res.ok) fetchTeam();
       else alert("Erro ao deletar.");
     } catch (error) {
       console.error("Erro na requisição:", error);
     }
   };
+
 
   return (
     <div className="flex flex-col gap-8 w-full text-slate-200 relative">
