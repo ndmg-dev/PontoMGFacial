@@ -2,9 +2,16 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { PrismaClient } from '@prisma/client';
+import { OAuth2Client } from 'google-auth-library';
+import jwt from 'jsonwebtoken';
+import nodemailer from 'nodemailer';
+import cron from 'node-cron';
+import axios from 'axios'; // Para chamadas à Evolution API
+
 
 // 1. Configuração de Fuso Horário
 process.env.TZ = "America/Sao_Paulo";
+
 
 // 2. Inicialização do Prisma (Supabase / PostgreSQL)
 const prisma = new PrismaClient();
@@ -13,10 +20,11 @@ const prisma = new PrismaClient();
 // UTILITÁRIOS DE AUDITORIA E LOGS
 // ==========================================
 
-async function createAuditLog(action: string, entity: string, actor: string, details?: any) {
+async function createAuditLog(companyId: string, action: string, entity: string, actor: string, details?: any) {
   try {
     await prisma.auditLog.create({
       data: {
+        companyId,
         action,
         entity,
         actor,
@@ -27,6 +35,132 @@ async function createAuditLog(action: string, entity: string, actor: string, det
     console.error("Erro ao criar log de auditoria:", err);
   }
 }
+
+// ==========================================
+// SERVIÇOS DE NOTIFICAÇÃO (V8.0)
+// ==========================================
+
+async function sendWhatsApp(companyId: string, to: string, message: string) {
+  try {
+    const settings = await prisma.setting.findMany({ where: { companyId } });
+    const url = settings.find(s => s.key === 'WHATSAPP_URL')?.value;
+    const token = settings.find(s => s.key === 'WHATSAPP_TOKEN')?.value;
+    const instance = settings.find(s => s.key === 'WHATSAPP_INSTANCE')?.value;
+
+    if (!url || !token || !instance) {
+      console.warn(`⚠️ WhatsApp não configurado para empresa ${companyId}.`);
+      return;
+    }
+
+    const cleanNumber = to.replace(/\D/g, "");
+    
+    await axios.post(`${url}/message/sendText/${instance}`, {
+      number: cleanNumber,
+      text: message
+    }, {
+      headers: { 'apikey': token }
+    });
+    console.log(`✅ WhatsApp enviado para ${cleanNumber}`);
+  } catch (err: any) {
+    console.error("❌ Erro ao enviar WhatsApp:", err.response?.data || err.message);
+  }
+}
+
+async function sendEmail(companyId: string, to: string, subject: string, html: string) {
+  try {
+    const settings = await prisma.setting.findMany({ where: { companyId } });
+    
+    // Prioridade 1: EmailJS (API)
+    const ejsService = settings.find(s => s.key === 'EMAILJS_SERVICE_ID')?.value;
+    const ejsTemplate = settings.find(s => s.key === 'EMAILJS_TEMPLATE_ID')?.value;
+    const ejsPublic = settings.find(s => s.key === 'EMAILJS_PUBLIC_KEY')?.value;
+    const ejsPrivate = settings.find(s => s.key === 'EMAILJS_PRIVATE_KEY')?.value;
+
+    if (ejsService && ejsTemplate && ejsPublic) {
+      await axios.post('https://api.emailjs.com/api/v1.0/email/send', {
+        service_id: ejsService,
+        template_id: ejsTemplate,
+        user_id: ejsPublic,
+        accessToken: ejsPrivate, 
+        template_params: {
+          to_email: to,
+          subject: subject,
+          message_html: html
+        }
+      });
+      console.log(`✅ E-mail enviado via EmailJS para ${to}`);
+      return;
+    }
+
+    // Prioridade 2: SMTP (Nodemailer)
+    const host = settings.find(s => s.key === 'SMTP_HOST')?.value;
+    const port = settings.find(s => s.key === 'SMTP_PORT')?.value;
+    const user = settings.find(s => s.key === 'SMTP_USER')?.value;
+    const pass = settings.find(s => s.key === 'SMTP_PASS')?.value;
+    const from = settings.find(s => s.key === 'SMTP_FROM')?.value;
+
+    if (!host || !user || !pass) {
+      console.warn(`⚠️ E-mail não configurado para empresa ${companyId}.`);
+      return;
+    }
+
+    const transporter = nodemailer.createTransport({
+      host,
+      port: parseInt(port || "587"),
+      secure: port === "465",
+      auth: { user, pass }
+    });
+
+    await transporter.sendMail({
+      from: from || user,
+      to,
+      subject,
+      html
+    });
+    console.log(`✅ E-mail enviado via SMTP para ${to}`);
+  } catch (err: any) {
+    console.error("❌ Erro ao enviar E-mail:", err.response?.data || err.message);
+  }
+}
+
+
+async function sendPunchVoucher(companyId: string, employee: any, log: any) {
+  const dateStr = new Date(log.timestamp).toLocaleDateString('pt-BR');
+  const timeStr = new Date(log.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+  // 1. Enviar WhatsApp
+  const wsMessage = `Olá *${employee.name}*!\n\nSeu registro de *${log.recordType}* foi realizado com sucesso.\n\n📅 Data: ${dateStr}\n⏰ Hora: ${timeStr}\n\n_Este é um comprovante digital gerado pelo sistema PontoMG._`;
+  if (employee.phone) {
+    sendWhatsApp(companyId, employee.phone, wsMessage);
+  }
+
+  // 2. Enviar E-mail
+  const emailHtml = `
+    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 10px; overflow: hidden;">
+      <div style="background: #03DAC6; padding: 30px; text-align: center;">
+        <h1 style="color: #000; margin: 0; font-size: 24px;">Comprovante de Ponto</h1>
+      </div>
+      <div style="padding: 30px; color: #333;">
+        <p>Olá, <strong>${employee.name}</strong>.</p>
+        <p>Confirmamos o registro do seu ponto com os seguintes detalhes:</p>
+        <div style="background: #f9f9f9; padding: 20px; border-radius: 8px; margin: 20px 0;">
+          <p style="margin: 5px 0;"><strong>Tipo:</strong> ${log.recordType}</p>
+          <p style="margin: 5px 0;"><strong>Data:</strong> ${dateStr}</p>
+          <p style="margin: 5px 0;"><strong>Horário:</strong> ${timeStr}</p>
+        </div>
+        <p style="font-size: 12px; color: #999;">ID do Registro: ${log.id}</p>
+      </div>
+      <div style="background: #f1f1f1; padding: 20px; text-align: center; font-size: 11px; color: #666;">
+        © 2026 PontoMG - Sistema de Gestão de Ponto Digital
+      </div>
+    </div>
+  `;
+  if (employee.email) {
+    sendEmail(companyId, employee.email, `Comprovante de Ponto - ${log.recordType}`, emailHtml);
+  }
+}
+
+
 // UTILITÁRIOS DE DATA E FERIADOS
 // ==========================================
 
@@ -43,7 +177,7 @@ function getEaster(year: number) {
   return new Date(year, month - 1, day);
 }
 
-async function getHolidaysForYear(year: number) {
+async function getHolidaysForYear(companyId: string, year: number) {
   const easter = getEaster(year);
   const movel = (days: number) => {
     const d = new Date(easter);
@@ -67,18 +201,43 @@ async function getHolidaysForYear(year: number) {
   ];
 
   const dbHolidays = await prisma.holiday.findMany({
-    where: { date: { startsWith: String(year) } }
+    where: { companyId, date: { startsWith: String(year) } }
   });
+
 
   return [...new Set([...national, ...dbHolidays.map(h => h.date)])];
 }
 
-async function getDeadlineDate(month: number, year: number) {
-  // 1. Busca a tolerância nas configurações (padrão 0)
-  const setting = await prisma.setting.findUnique({ where: { key: 'DEADLINE_TOLERANCE' } });
+function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const R = 6371e3; // Raio da Terra em metros
+  const φ1 = (lat1 * Math.PI) / 180;
+  const φ2 = (lat2 * Math.PI) / 180;
+  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+  const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+
+  const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+          Math.cos(φ1) * Math.cos(φ2) *
+          Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c; // metros
+}
+
+async function getDeadlineDate(companyId: string, month: number, year: number) {
+  if (typeof companyId !== 'string') {
+    console.error(`❌ getDeadlineDate received invalid companyId: ${companyId} (${typeof companyId})`);
+    // Fallback para evitar crash
+    return new Date(year, month + 1, 0); 
+  }
+  
+  // 1. Busca a tolerância nas configurações da empresa (padrão 0)
+  const setting = await prisma.setting.findUnique({ 
+    where: { companyId_key: { companyId, key: 'DEADLINE_TOLERANCE' } } 
+  });
   const tolerance = setting ? parseInt(setting.value) : 0;
   
-  const holidays = await getHolidaysForYear(year); 
+  const holidays = await getHolidaysForYear(companyId, year); 
+
   
   // O prazo inicial é o último dia do mês alvo
   const baseDate = new Date(year, month + 1, 0);
@@ -102,7 +261,8 @@ async function getDeadlineDate(month: number, year: number) {
     targetYear++;
   }
   
-  const nextMonthHolidays = await getHolidaysForYear(targetYear);
+  const nextMonthHolidays = await getHolidaysForYear(companyId, targetYear);
+
   let date = new Date(targetYear, targetMonth, 1);
   let count = 0;
   
@@ -122,13 +282,14 @@ async function getDeadlineDate(month: number, year: number) {
   return date;
 }
 
+
 const app = express();
 
 // 3. Configuração de CORS
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-id']
 }));
 
 app.use(express.json({ limit: '50mb' }));
@@ -139,6 +300,127 @@ console.log('🐘 Conectando ao Supabase via Prisma...');
 app.use((req, res, next) => {
   console.log(`📡 [${req.method}] ${req.url}`);
   next();
+});
+
+// ==========================================
+// MIDDLEWARE DE AUTENTICAÇÃO E GOOGLE OAUTH
+// ==========================================
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || 'SEU_CLIENT_ID_AQUI');
+const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-muda-me';
+const ALLOWED_DOMAIN = process.env.ALLOWED_DOMAIN || 'suaempresa.com.br';
+
+export const tenantMiddleware = (req: any, res: any, next: any) => {
+  const tenantId = req.headers['x-tenant-id'];
+  
+  // Se estiver no token JWT, o authMiddleware vai sobrescrever ou complementar
+  if (tenantId) {
+    req.companyId = tenantId;
+  }
+  next();
+};
+
+export const authMiddleware = async (req: any, res: any, next: any) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Token não fornecido ou inválido' });
+  }
+
+  const token = authHeader.split(' ')[1];
+  try {
+    const decoded: any = jwt.verify(token, JWT_SECRET);
+    req.user = decoded;
+    
+    console.log(`🔐 Auth: User ${decoded.email}, Token Company: ${decoded.companyId}`);
+
+    // Se o token tem companyId, ele é soberano
+    if (decoded.companyId) {
+      req.companyId = decoded.companyId;
+    } else if (decoded.email) {
+      // Fallback para tokens antigos: busca a empresa pelo e-mail do gestor
+      const emp = await prisma.employee.findUnique({ where: { email: decoded.email } });
+      if (emp) {
+        req.companyId = emp.companyId;
+        console.log(`🔄 Fallback: Found company ${emp.companyId} for user ${decoded.email}`);
+      }
+    }
+
+    if (!req.companyId) {
+       console.warn(`⚠️ Warning: No companyId found for user ${decoded.email}`);
+    }
+
+    next();
+
+  } catch (err) {
+    return res.status(401).json({ error: 'Token expirado ou inválido' });
+  }
+};
+
+
+app.use(tenantMiddleware);
+
+
+app.post('/api/auth/google', async (req, res) => {
+  const { credential } = req.body;
+  if (!credential) {
+    return res.status(400).json({ error: 'Nenhuma credencial fornecida' });
+  }
+
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID || 'SEU_CLIENT_ID_AQUI',
+    });
+    const payload = ticket.getPayload();
+    if (!payload) return res.status(401).json({ error: 'Payload vazio' });
+
+    const email = payload.email || '';
+    const name = payload.name || 'Usuário Google';
+    const hd = payload.hd; // Hosted Domain
+
+
+    // Validação 1: Opcionalmente checar o Domínio
+    // if (hd !== ALLOWED_DOMAIN) {
+    //   return res.status(403).json({ error: 'Acesso negado para este domínio' });
+    // }
+
+    // Validação 2: Verificar no banco de dados se o e-mail pertence a um GESTOR
+    const employee = await prisma.employee.findUnique({
+      where: { email: email }
+    });
+
+    if (!employee || employee.role !== 'GESTOR') {
+      return res.status(403).json({ error: 'Acesso negado: e-mail não autorizado ou sem privilégios de gestor' });
+    }
+
+    // Gerar JWT Local incluindo o vínculo com a empresa
+    const token = jwt.sign(
+      { 
+        id: employee.id, 
+        email: employee.email, 
+        name: payload.name || employee.name, 
+        role: employee.role, 
+        companyId: employee.companyId,
+        picture: payload.picture 
+      },
+      JWT_SECRET,
+      { expiresIn: '12h' }
+    );
+
+    res.json({ 
+      token, 
+      user: { 
+        name: payload.name || employee.name, 
+        email: employee.email, 
+        role: employee.role, 
+        companyId: employee.companyId,
+        picture: payload.picture 
+      } 
+    });
+
+  } catch (error) {
+    console.error("Erro na autenticação do Google:", error);
+    res.status(401).json({ error: 'Falha na autenticação com o Google' });
+  }
 });
 
 // ==========================================
@@ -157,16 +439,20 @@ app.get('/api/debug', async (req, res) => {
   }
 });
 
-app.get('/api/stats', async (req, res) => {
+app.get('/api/stats', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "[STATS] Empresa não identificada. Verifique x-tenant-id ou Token." });
+
+
   try {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
     const [equipe, batidas, presentesSnapshot] = await Promise.all([
-      prisma.employee.count(),
-      prisma.timeLog.count({ where: { timestamp: { gte: startOfDay } } }),
+      prisma.employee.count({ where: { companyId } }),
+      prisma.timeLog.count({ where: { companyId, timestamp: { gte: startOfDay } } }),
       prisma.timeLog.findMany({
-        where: { timestamp: { gte: startOfDay } },
+        where: { companyId, timestamp: { gte: startOfDay } },
         distinct: ['employeeId'],
       })
     ]);
@@ -181,13 +467,18 @@ app.get('/api/stats', async (req, res) => {
   }
 });
 
-app.get('/api/logs', async (req, res) => {
+
+app.get('/api/logs', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "[LOGS] Empresa não identificada." });
+
+
   try {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
     const logs = await prisma.timeLog.findMany({
-      where: { timestamp: { gte: startOfDay } },
+      where: { companyId, timestamp: { gte: startOfDay } },
       orderBy: { timestamp: 'desc' },
       take: 10
     });
@@ -198,27 +489,106 @@ app.get('/api/logs', async (req, res) => {
   }
 });
 
+
+// GESTÃO MANUAL DE PONTO
+app.post('/api/timeLogs', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
+  const { employeeId, timestamp, recordType, reason, actorName } = req.body;
+  try {
+    const employee = await prisma.employee.findFirst({ 
+      where: { id: employeeId, companyId } 
+    });
+    if (!employee) return res.status(404).json({ error: "Funcionário não encontrado nesta empresa." });
+
+    const log = await prisma.timeLog.create({
+      data: {
+        companyId,
+        employeeId,
+        employeeName: employee.name,
+        timestamp: new Date(timestamp),
+        recordType,
+        reason: reason || "Ajuste Manual"
+      }
+    });
+
+    res.status(201).json(log);
+    await createAuditLog(companyId, 'CRIOU_PONTO_MANUAL', 'TimeLog', actorName || 'Gestor', { 
+      id: log.id, 
+      employeeName: employee.name, 
+      timestamp, 
+      recordType 
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: "Erro ao criar ponto manual.", details: err.message });
+  }
+});
+
+
+app.patch('/api/timeLogs/:id', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  const { timestamp, recordType, reason, actorName } = req.body;
+  try {
+    const oldLog = await prisma.timeLog.findFirst({ 
+      where: { id: req.params.id, companyId } 
+    });
+    if (!oldLog) return res.status(404).json({ error: "Registro não encontrado." });
+
+    const log = await prisma.timeLog.update({
+      where: { id: req.params.id },
+      data: {
+        timestamp: timestamp ? new Date(timestamp) : undefined,
+        recordType: recordType || undefined,
+        reason: reason || undefined
+      }
+    });
+
+    res.json(log);
+    await createAuditLog(companyId, 'EDITOU_PONTO_MANUAL', 'TimeLog', actorName || 'Gestor', { 
+      id: log.id, 
+      old: { timestamp: oldLog?.timestamp, type: oldLog?.recordType },
+      new: { timestamp, type: recordType }
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: "Erro ao editar ponto manual.", details: err.message });
+  }
+});
+
+
+app.delete('/api/timeLogs/:id', authMiddleware, async (req: any, res) => {
+  const { actorName } = req.query;
+  try {
+    const deleted = await prisma.timeLog.delete({
+      where: { id: req.params.id }
+    });
+    res.json({ success: true });
+    await createAuditLog('EXCLUIU_PONTO_MANUAL', 'TimeLog', (actorName as string) || 'Gestor', { 
+      id: deleted.id, 
+      employeeName: deleted.employeeName, 
+      timestamp: deleted.timestamp 
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: "Erro ao excluir ponto manual.", details: err.message });
+  }
+});
+
+
 // ==========================================
 // ROTAS DE EQUIPE
 // ==========================================
 
-app.get('/employees', async (req, res) => {
+app.get('/employees', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "[EMPLOYEES] Empresa não identificada." });
+
+
   try {
-    const employees = await prisma.employee.findMany({
-      orderBy: { name: 'asc' },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        position: true,
-        role: true,
-        createdAt: true,
-        faceDescriptor: false, // não retorna o descriptor bruto na listagem
-      }
+    const result = await prisma.employee.findMany({ 
+      where: { companyId },
+      orderBy: { name: 'asc' } 
     });
 
-    // Indica se tem biometria cadastrada sem expor o dado
-    const result = await prisma.employee.findMany({ orderBy: { name: 'asc' } });
     const mapped = result.map(e => ({
       id: e.id,
       name: e.name,
@@ -239,14 +609,19 @@ app.get('/employees', async (req, res) => {
   }
 });
 
-app.post('/employees', async (req, res) => {
+
+app.post('/employees', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
   const { name, email, position, role, workload, startTime, lunchDuration, actorName } = req.body;
   try {
     const existing = await prisma.employee.findUnique({ where: { email } });
-    if (existing) return res.status(400).json({ error: "E-mail já cadastrado." });
+    if (existing) return res.status(400).json({ error: "E-mail já cadastrado no sistema." });
 
     const employee = await prisma.employee.create({
       data: {
+        companyId,
         name,
         email,
         position,
@@ -259,18 +634,20 @@ app.post('/employees', async (req, res) => {
 
     res.status(201).json(employee);
 
-    await createAuditLog('CRIOU_FUNCIONARIO', 'Employee', actorName || 'Gestor', { name: employee.name, email: employee.email });
+    await createAuditLog(companyId, 'CRIOU_FUNCIONARIO', 'Employee', actorName || 'Gestor', { name: employee.name, email: employee.email });
   } catch (e: any) {
     console.error("ERRO POST /employees:", e);
     res.status(500).json({ error: "Erro ao cadastrar.", details: e.message });
   }
 });
 
-app.patch('/employees/:id', async (req, res) => {
+
+app.patch('/employees/:id', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
   const { name, email, position, role, workload, startTime, lunchDuration, actorName } = req.body;
   try {
     const employee = await prisma.employee.update({
-      where: { id: req.params.id },
+      where: { id: req.params.id, companyId },
       data: { 
         name, 
         email, 
@@ -283,31 +660,36 @@ app.patch('/employees/:id', async (req, res) => {
     });
     res.json(employee);
 
-    await createAuditLog('EDITOU_FUNCIONARIO', 'Employee', actorName || 'Gestor', { id: employee.id, name: employee.name });
+    await createAuditLog(companyId, 'EDITOU_FUNCIONARIO', 'Employee', actorName || 'Gestor', { id: employee.id, name: employee.name });
   } catch (e: any) {
     console.error("ERRO PATCH /employees/:id:", e);
     res.status(500).json({ error: "Erro ao atualizar funcionário.", details: e.message });
   }
 });
 
-app.delete('/employees/:id', async (req, res) => {
-  const { actorName } = req.body || {}; // req.body pode estar vazio no delete se não mandarem
+
+app.delete('/employees/:id', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  const { actorName } = req.body || {};
   try {
-    await prisma.employee.delete({ where: { id: req.params.id } });
+    await prisma.employee.delete({ 
+      where: { id: req.params.id, companyId } 
+    });
     res.json({ success: true });
 
-    await createAuditLog('EXCLUIU_FUNCIONARIO', 'Employee', actorName || 'Gestor', { id: req.params.id });
+    await createAuditLog(companyId, 'EXCLUIU_FUNCIONARIO', 'Employee', actorName || 'Gestor', { id: req.params.id });
   } catch (e: any) {
     console.error("ERRO DELETE /employees/:id:", e);
     res.status(500).json({ error: "Erro ao excluir.", details: e.message });
   }
 });
 
-app.patch('/employees/:id/face', async (req, res) => {
+app.patch('/employees/:id/face', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
   const { faceDescriptor } = req.body;
   try {
     await prisma.employee.update({
-      where: { id: req.params.id },
+      where: { id: req.params.id, companyId },
       data: { faceDescriptor: JSON.stringify(faceDescriptor) }
     });
     res.json({ message: "Biometria salva!" });
@@ -317,6 +699,7 @@ app.patch('/employees/:id/face', async (req, res) => {
   }
 });
 
+
 // ==========================================
 // LÓGICA DE PONTO (RECONHECIMENTO FACIAL)
 // ==========================================
@@ -325,15 +708,61 @@ function getDistance(desc1: number[], desc2: number[]) {
   return Math.sqrt(desc1.reduce((acc, val, i) => acc + Math.pow(val - desc2[i], 2), 0));
 }
 
-app.post('/checkin', async (req, res) => {
-  const { faceDescriptor } = req.body;
+app.post('/checkin', async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Configuração de empresa necessária no Kiosk." });
+
+  const { faceDescriptor, timestamp, latitude, longitude } = req.body;
   if (!faceDescriptor) return res.status(400).json({ error: "Rosto não detectado" });
 
   try {
-    // Busca todos os funcionários com biometria cadastrada
+    // 1. BUSCA CONFIGURAÇÕES DE SEGURANÇA DA EMPRESA
+    const settings = await prisma.setting.findMany({ where: { companyId } });
+    const allowedIp = settings.find(s => s.key === 'ALLOWED_IP')?.value;
+    const companyLat = settings.find(s => s.key === 'COMPANY_LAT')?.value;
+    const companyLong = settings.find(s => s.key === 'COMPANY_LONG')?.value;
+    const allowedRadius = settings.find(s => s.key === 'ALLOWED_RADIUS_METERS')?.value;
+
+
+    // 2. VALIDAÇÃO DE IP (Opcional, se configurado)
+    if (allowedIp && allowedIp.trim() !== "") {
+      const clientIp = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || "").split(',')[0].trim();
+      // O IP pode vir com prefixo ::ffff: em IPv6, limpamos se necessário
+      const cleanIp = clientIp.replace(/^.*:/, '');
+      
+      if (cleanIp !== allowedIp.trim()) {
+        console.warn(`🚫 BLOQUEIO IP: Tentativa de ${cleanIp} mas o permitido é ${allowedIp}`);
+        return res.status(403).json({ error: "Rede não autorizada. Conecte-se ao Wi-Fi da empresa." });
+      }
+    }
+
+    // 3. VALIDAÇÃO DE GEOLOCALIZAÇÃO (Opcional, se configurado)
+    if (companyLat && companyLong && allowedRadius) {
+      if (!latitude || !longitude) {
+        return res.status(400).json({ error: "Localização necessária para bater ponto." });
+      }
+
+      const distance = calculateDistance(
+        parseFloat(companyLat), 
+        parseFloat(companyLong), 
+        latitude, 
+        longitude
+      );
+
+      if (distance > parseFloat(allowedRadius)) {
+        console.warn(`🚫 BLOQUEIO GPS: Distância de ${distance.toFixed(0)}m excede o limite de ${allowedRadius}m`);
+        return res.status(403).json({ error: "Você está fora do local permitido para bater ponto." });
+      }
+    }
+
+
+    // 4. BIOMETRIA FACIAL (FILTRADA POR EMPRESA)
+
+    // Busca apenas funcionários DAQUELA empresa com biometria cadastrada
     const employees = await prisma.employee.findMany({
-      where: { faceDescriptor: { not: null } }
+      where: { companyId, faceDescriptor: { not: null } }
     });
+
 
     console.log(`📋 Total de rostos carregados do banco: ${employees.length}`);
 
@@ -370,17 +799,22 @@ app.post('/checkin', async (req, res) => {
       return res.status(404).json({ error: "Rosto não reconhecido" });
     }
 
-    // Verifica registros de hoje
-    const startOfDay = new Date();
+    // Verifica registros do dia da batida
+    const punchTime = timestamp ? new Date(timestamp) : new Date();
+    const startOfDay = new Date(punchTime);
     startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(punchTime);
+    endOfDay.setHours(23, 59, 59, 999);
 
     const logsToday = await prisma.timeLog.findMany({
       where: {
+        companyId,
         employeeId: bestMatch.id,
-        timestamp: { gte: startOfDay }
+        timestamp: { gte: startOfDay, lte: endOfDay }
       },
       orderBy: { timestamp: 'asc' }
     });
+
 
     if (logsToday.length >= 4) {
       return res.status(403).json({ error: "Limite diário atingido." });
@@ -389,15 +823,22 @@ app.post('/checkin', async (req, res) => {
     const types = ['Entrada', 'Saída Almoço', 'Retorno', 'Saída'];
     const nextType = types[logsToday.length];
 
-    await prisma.timeLog.create({
+    const log = await prisma.timeLog.create({
       data: {
+        companyId,
         employeeId: bestMatch.id,
         employeeName: bestMatch.name,
-        recordType: nextType
+        recordType: nextType,
+        timestamp: punchTime
       }
     });
 
     res.json({ message: `Reconhecido: ${bestMatch.name}`, type: nextType });
+
+    // Dispara comprovantes (E-mail e WhatsApp) de forma assíncrona
+    sendPunchVoucher(companyId, bestMatch, log);
+
+
   } catch (e: any) {
     console.error("ERRO POST /api/check-in/facial:", e);
     res.status(500).json({ error: "Erro no servidor de ponto.", details: e.message });
@@ -408,9 +849,13 @@ app.post('/checkin', async (req, res) => {
 // ROTAS DE RELATÓRIOS E AUDITORIA
 // ==========================================
 
-app.get('/api/reports', async (req, res) => {
+app.get('/api/reports', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
   try {
     const logs = await prisma.timeLog.findMany({
+      where: { companyId },
       orderBy: { timestamp: 'desc' },
       include: {
         employee: {
@@ -431,11 +876,13 @@ app.get('/api/reports', async (req, res) => {
   }
 });
 
-app.patch('/api/logs/:id/reason', async (req, res) => {
+
+app.patch('/api/logs/:id/reason', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
   const { reason } = req.body;
   try {
     const log = await prisma.timeLog.update({
-      where: { id: req.params.id },
+      where: { id: req.params.id, companyId },
       data: { reason: String(reason) }
     });
     res.json(log);
@@ -444,50 +891,48 @@ app.patch('/api/logs/:id/reason', async (req, res) => {
   }
 });
 
+
 // ==========================================
 // ROTAS DE JUSTIFICATIVAS E ABONOS (V6.4)
 // ==========================================
 
-app.post('/api/justifications', async (req, res) => {
+app.post('/api/justifications', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
   const { employeeId, date, reason, approvedBy, type, isGestorOverride } = req.body;
   
   try {
     const today = new Date();
-    const targetDate = new Date(date + 'T12:00:00'); // Garante fuso neutro na comparação de data pura
+    const targetDate = new Date(date + 'T12:00:00');
     
-    // 1. Bloqueia datas futuras
     const todayStr = today.toISOString().split('T')[0];
     if (date > todayStr) {
       return res.status(400).json({ error: "Não é possível justificar uma data futura." });
     }
 
-    // 2. Valida prazo (D+X dias úteis conforme configuração)
     if (!isGestorOverride) {
-      const deadlineDate = await getDeadlineDate(targetDate.getMonth(), targetDate.getFullYear());
+      const deadlineDate = await getDeadlineDate(companyId, targetDate.getMonth(), targetDate.getFullYear());
       
       const isPastMonth = today.getFullYear() > targetDate.getFullYear() || 
                          (today.getFullYear() === targetDate.getFullYear() && today.getMonth() > targetDate.getMonth());
       
-      if (isPastMonth) {
-        // Se o mês já passou, verificamos se hoje já passou do prazo final (Deadline)
-        if (today > deadlineDate) {
-          return res.status(403).json({ 
-            error: "Prazo expirado.", 
-            details: `O prazo para justificativas deste mês encerrou em ${deadlineDate.toLocaleDateString('pt-BR')}. Apenas um Gestor pode realizar este ajuste.` 
-          });
-        }
+      if (isPastMonth && today > deadlineDate) {
+        return res.status(403).json({ 
+          error: "Prazo expirado.", 
+          details: `O prazo para justificativas deste mês encerrou em ${deadlineDate.toLocaleDateString('pt-BR')}. Apenas um Gestor pode realizar este ajuste.` 
+        });
       }
     }
 
-    // 3. Inativa justificativas anteriores
     await prisma.justification.updateMany({
-      where: { employeeId, date },
+      where: { companyId, employeeId, date },
       data: { active: false }
     });
 
-    // 4. Cria a nova justificativa
     const justification = await prisma.justification.create({
       data: { 
+        companyId,
         employeeId, 
         date, 
         reason, 
@@ -499,7 +944,7 @@ app.post('/api/justifications', async (req, res) => {
 
     res.json(justification);
 
-    await createAuditLog('JUSTIFICOU_DIA', 'Justification', approvedBy || 'Gestor', { 
+    await createAuditLog(companyId, 'JUSTIFICOU_DIA', 'Justification', approvedBy || 'Gestor', { 
       employeeId, 
       date, 
       type: type || 'ABONO',
@@ -511,71 +956,132 @@ app.post('/api/justifications', async (req, res) => {
   }
 });
 
-// ROTAS DE CONFIGURAÇÕES E FERIADOS
-app.get('/api/holidays', async (req, res) => {
+
+app.get('/api/justifications/:employeeId/:date', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  const { employeeId, date } = req.params;
   try {
-    const holidays = await prisma.holiday.findMany({ orderBy: { date: 'asc' } });
+    const history = await prisma.justification.findMany({
+      where: { companyId, employeeId, date },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(history);
+  } catch (err: any) {
+    res.status(500).json({ error: "Erro ao buscar histórico.", details: err.message });
+  }
+});
+
+app.delete('/api/justifications/:id', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  const { actorName } = req.query;
+  try {
+    const deleted = await prisma.justification.delete({
+      where: { id: req.params.id, companyId }
+    });
+    res.json({ success: true });
+
+    await createAuditLog(companyId, 'EXCLUIU_JUSTIFICATIVA', 'Justification', (actorName as string) || 'Gestor', { 
+      id: deleted.id, 
+      employeeId: deleted.employeeId, 
+      date: deleted.date 
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: "Erro ao excluir justificativa.", details: err.message });
+  }
+});
+
+
+
+// ROTAS DE CONFIGURAÇÕES E FERIADOS
+app.get('/api/holidays', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
+  try {
+    const holidays = await prisma.holiday.findMany({ 
+      where: { companyId },
+      orderBy: { date: 'asc' } 
+    });
     res.json(holidays);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/holidays', async (req, res) => {
+app.post('/api/holidays', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
   const { name, date, actorName } = req.body;
   try {
-    const holiday = await prisma.holiday.create({ data: { name, date } });
+    const holiday = await prisma.holiday.create({ 
+      data: { companyId, name, date } 
+    });
     res.json(holiday);
-    await createAuditLog('CRIOU_FERIADO', 'Holiday', actorName || 'Gestor', { name, date });
+    await createAuditLog(companyId, 'CRIOU_FERIADO', 'Holiday', actorName || 'Gestor', { name, date });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/holidays/:id', async (req, res) => {
+app.delete('/api/holidays/:id', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  const actorName = req.query.actorName as string;
   try {
-    await prisma.holiday.delete({ where: { id: req.params.id } });
+    const holiday = await prisma.holiday.delete({ 
+      where: { id: req.params.id, companyId } 
+    });
     res.json({ success: true });
+    await createAuditLog(companyId, 'EXCLUIU_FERIADO', 'Holiday', actorName || 'Gestor', { id: req.params.id, name: holiday.name });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get('/api/settings', async (req, res) => {
+
+app.get('/api/settings', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
   try {
-    const settings = await prisma.setting.findMany();
+    const settings = await prisma.setting.findMany({ where: { companyId } });
     res.json(settings);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/settings', async (req, res) => {
+app.post('/api/settings', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
   const { entries, actorName } = req.body; 
-  console.log("💾 [SETTINGS] Recebido para salvar:", entries);
   try {
     for (const [key, value] of Object.entries(entries)) {
       await prisma.setting.upsert({
-        where: { key },
+        where: { companyId_key: { companyId, key } },
         update: { value: String(value) },
-        create: { key, value: String(value) }
+        create: { companyId, key, value: String(value) }
       });
     }
     res.json({ success: true });
 
-    await createAuditLog('ALTEROU_CONFIGURACOES', 'Setting', actorName || 'Gestor', entries);
+    await createAuditLog(companyId, 'ALTEROU_CONFIGURACOES', 'Setting', actorName || 'Gestor', entries);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
+
 // ==========================================
 // ANALYTICS & AUDITORIA (V7.0)
 // ==========================================
 
-app.get('/api/audit', async (req, res) => {
+app.get('/api/audit', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
   try {
     const logs = await prisma.auditLog.findMany({
+      where: { companyId },
       orderBy: { createdAt: 'desc' },
       take: 50
     });
@@ -585,7 +1091,11 @@ app.get('/api/audit', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/dashboard', async (req, res) => {
+
+app.get('/api/analytics/dashboard', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
+
   try {
     const last7Days = [];
     for (let i = 6; i >= 0; i--) {
@@ -599,7 +1109,7 @@ app.get('/api/analytics/dashboard', async (req, res) => {
       const end = new Date(date + 'T23:59:59');
       
       const count = await prisma.timeLog.count({
-        where: { timestamp: { gte: start, lte: end } }
+        where: { companyId, timestamp: { gte: start, lte: end } }
       });
 
       return {
@@ -609,28 +1119,24 @@ app.get('/api/analytics/dashboard', async (req, res) => {
       };
     }));
 
-    // Alertas Inteligentes
     const startOfWeek = new Date();
     startOfWeek.setDate(startOfWeek.getDate() - 7);
-
-    // Busca logs, total de equipe e justificativas da semana
     const startOfWeekStr = startOfWeek.toISOString().split('T')[0];
+
     const [incompleteLogs, equipeCount, weekJustifications] = await Promise.all([
       prisma.timeLog.findMany({
-        where: { timestamp: { gte: startOfWeek } }
+        where: { companyId, timestamp: { gte: startOfWeek } }
       }),
-      prisma.employee.count(),
+      prisma.employee.count({ where: { companyId } }),
       prisma.justification.findMany({
-        where: { active: true, date: { gte: startOfWeekStr } }
+        where: { companyId, active: true, date: { gte: startOfWeekStr } }
       })
     ]);
 
-    // Lógica manual de alertas: dias com batidas ímpares E sem justificativa
     const incompleteBatidas = Array.from(new Set(incompleteLogs.map(l => `${l.employeeId}_${l.timestamp.toISOString().split('T')[0]}`)))
       .filter(key => {
         const count = incompleteLogs.filter(l => `${l.employeeId}_${l.timestamp.toISOString().split('T')[0]}` === key).length;
-        if (count % 2 === 0) return false; // Par = completo
-        // Se houver justificativa ativa para esse funcionário/dia, não é incompleto
+        if (count % 2 === 0) return false;
         const [empId, date] = key.split('_');
         const hasJustification = weekJustifications.some(j => j.employeeId === empId && j.date === date);
         return !hasJustification;
@@ -640,7 +1146,7 @@ app.get('/api/analytics/dashboard', async (req, res) => {
       chartData,
       alerts: {
         incompleteBatidas,
-        absencesToday: 0 // Implementação futura ou baseada em presença
+        absencesToday: 0
       }
     });
   } catch (err: any) {
@@ -649,15 +1155,20 @@ app.get('/api/analytics/dashboard', async (req, res) => {
   }
 });
 
+
 // ==========================================
 // BANCO DE HORAS (LEGADO)
 // ==========================================
 
-app.get('/api/reports/analytics', async (req, res) => {
+app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
+  const activeTenantId = req.companyId;
+  if (!activeTenantId) return res.status(400).json({ error: "[ANALYTICS] Empresa não identificada." });
+
+
   const { employeeId, startDate, endDate } = req.query;
 
   try {
-    const where: any = {};
+    const where: any = { companyId: activeTenantId };
     if (employeeId) where.employeeId = employeeId;
     if (startDate || endDate) {
       where.timestamp = {};
@@ -665,24 +1176,27 @@ app.get('/api/reports/analytics', async (req, res) => {
       if (endDate) where.timestamp.lte = new Date(endDate as string);
     }
 
-    // 1. Busca todos os funcionários envolvidos
     const employees = employeeId 
-      ? [await prisma.employee.findUnique({ where: { id: employeeId as string } })]
-      : await prisma.employee.findMany();
+      ? [await prisma.employee.findFirst({ where: { id: employeeId as string, companyId: activeTenantId } })]
+      : await prisma.employee.findMany({ where: { companyId: activeTenantId } });
 
-    const holidays = await getHolidaysForYear(new Date().getFullYear());
+    const holidays = await getHolidaysForYear(activeTenantId, new Date().getFullYear());
 
-    // 2. Busca todos os Logs e Justificativas
+
     const [logs, justifications, firstLog] = await Promise.all([
       prisma.timeLog.findMany({ where, orderBy: { timestamp: 'asc' } }),
       prisma.justification.findMany({ 
         where: { 
+          companyId: activeTenantId,
           employeeId: employeeId ? (employeeId as string) : undefined,
           active: true
         } 
       }),
-      prisma.timeLog.findFirst({ orderBy: { timestamp: 'asc' } })
+
+      prisma.timeLog.findFirst({ where: { companyId: activeTenantId }, orderBy: { timestamp: 'asc' } })
+
     ]);
+
 
     let systemStartDate: string | null = null;
     if (firstLog) {
@@ -692,7 +1206,11 @@ app.get('/api/reports/analytics', async (req, res) => {
 
     // 3. Verificação de "Mês Congelado"
     const firstDate = new Date(startDate as string + 'T12:00:00');
-    const deadlineDate = await getDeadlineDate(firstDate.getMonth(), firstDate.getFullYear());
+    console.log(`🔍 [REPORTS] Calling deadline with: ${activeTenantId}, type: ${typeof activeTenantId}`);
+    const deadlineDate = await getDeadlineDate(activeTenantId, firstDate.getMonth(), firstDate.getFullYear());
+
+
+
     const isFrozen = new Date() > deadlineDate;
 
     // 4. Gera a lista de datas (Calendário) com timezone fixo para evitar que a meia-noite zere para o dia seguinte errado
@@ -836,10 +1354,71 @@ app.get('/api/reports/analytics', async (req, res) => {
 });
 
 // ==========================================
+// AUTOMAÇÃO DE RELATÓRIOS MENSAIS (V8.5)
+// ==========================================
+
+async function sendMonthlyReports() {
+  console.log("📅 [CRON] Iniciando geração de relatórios mensais multi-tenant...");
+  try {
+    const companies = await prisma.company.findMany({ where: { active: true } });
+    const today = new Date();
+    const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    const monthName = lastMonth.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
+
+    for (const company of companies) {
+      const employees = await prisma.employee.findMany({ where: { companyId: company.id } });
+      console.log(`🏢 Processando empresa: ${company.name} (${employees.length} funcionários)`);
+
+      for (const emp of employees) {
+        const message = `Olá *${emp.name}*!\n\nSeu relatório de ponto referente a *${monthName}* na empresa *${company.name}* já está disponível.`;
+        
+        if (emp.phone) {
+          sendWhatsApp(company.id, emp.phone, message);
+        }
+
+        const emailHtml = `
+          <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 10px; overflow: hidden;">
+            <div style="background: #6200EE; padding: 30px; text-align: center;">
+              <h1 style="color: #fff; margin: 0; font-size: 24px;">Relatório Mensal de Ponto</h1>
+              <p style="color: rgba(255,255,255,0.8); margin: 5px 0;">Empresa: ${company.name}</p>
+              <p style="color: rgba(255,255,255,0.8); margin: 5px 0;">Referente a ${monthName}</p>
+            </div>
+            <div style="padding: 30px; color: #333;">
+              <p>Olá, <strong>${emp.name}</strong>.</p>
+              <p>Seu fechamento de ponto do mês anterior foi concluído.</p>
+              <div style="background: #f9f9f9; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #6200EE;">
+                <p style="margin: 5px 0;"><strong>Colaborador:</strong> ${emp.name}</p>
+                <p style="margin: 5px 0;"><strong>Empresa:</strong> ${company.name}</p>
+                <p style="margin: 5px 0;"><strong>Período:</strong> ${monthName}</p>
+              </div>
+              <p>Para visualizar o espelho de ponto completo, acesse o portal da empresa.</p>
+            </div>
+          </div>
+        `;
+
+        if (emp.email) {
+          sendEmail(company.id, emp.email, `Relatório Mensal de Ponto - ${monthName}`, emailHtml);
+        }
+      }
+    }
+    console.log("✅ [CRON] Todos os relatórios mensais foram disparados.");
+  } catch (err: any) {
+    console.error("❌ [CRON] Erro ao processar relatórios mensais:", err.message);
+  }
+}
+
+
+// Agenda para todo dia 01 do mês às 08:00
+cron.schedule('0 8 1 * *', () => {
+  sendMonthlyReports();
+});
+
+// ==========================================
 // INICIALIZAÇÃO DO SERVIDOR
 // ==========================================
-const PORT = 3333;
+
+const PORT = process.env.PORT || 3333;
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 [BIO-SYNC V4.0] API LookIn ONLINE em http://localhost:${PORT}`);
-  console.log(`📡 Diagnóstico: http://localhost:${PORT}/api/debug`);
+  console.log(`🚀 [BIO-SYNC V4.0] API LookIn ONLINE na porta ${PORT}`);
+  console.log(`📡 Diagnóstico: /api/debug`);
 });

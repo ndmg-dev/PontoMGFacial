@@ -11,11 +11,27 @@ export default function Kiosk() {
   const [identifiedUser, setIdentifiedUser] = useState<{
     name: string;
     type: string;
+    isOffline?: boolean;
   } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
 
-  const API_URL = "http://localhost:3333";
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3333";
+
+
+  // Identificação do Tenant (Empresa)
+  const [companyId, setCompanyId] = useState<string | null>(localStorage.getItem("lookin_tenant_id"));
+
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const idFromUrl = urlParams.get("companyId");
+    if (idFromUrl) {
+      localStorage.setItem("lookin_tenant_id", idFromUrl);
+      setCompanyId(idFromUrl);
+    }
+  }, []);
+
 
   // Carrega os modelos primeiro
   useEffect(() => {
@@ -36,6 +52,72 @@ export default function Kiosk() {
     };
     loadModels();
   }, []);
+
+  // Monitora conectividade e sincroniza
+  const syncOfflinePunches = useCallback(async () => {
+    const stored = localStorage.getItem("offline_punches");
+    if (!stored) return;
+    try {
+      const punches: { faceDescriptor: number[]; timestamp: string }[] = JSON.parse(stored);
+      if (punches.length === 0) return;
+
+      console.log(`Sincronizando ${punches.length} batidas offline...`);
+      const failedPunches = [];
+
+      for (const punch of punches as any[]) {
+        try {
+          const response = await fetch(`${API_URL}/checkin`, {
+            method: "POST",
+            headers: { 
+              "Content-Type": "application/json",
+              ...(companyId ? { "x-tenant-id": companyId } : {})
+            },
+            body: JSON.stringify({
+              faceDescriptor: punch.faceDescriptor,
+              timestamp: punch.timestamp,
+              latitude: punch.latitude,
+              longitude: punch.longitude
+            }),
+          });
+
+
+          // Se não houver exceção de rede, consideramos processado pelo backend
+          // (mesmo que 404 ou 403, pois a batida em si foi enviada)
+        } catch (err) {
+          failedPunches.push(punch);
+        }
+      }
+
+      localStorage.setItem("offline_punches", JSON.stringify(failedPunches));
+    } catch (err) {
+      console.error("Erro ao sincronizar", err);
+    }
+  }, [API_URL]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncOfflinePunches();
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    // Tenta sincronizar periodicamente (1 min) se estiver online
+    const syncInterval = setInterval(() => {
+      if (navigator.onLine) syncOfflinePunches();
+    }, 60000);
+
+    // Tenta na montagem se estiver online
+    if (navigator.onLine) syncOfflinePunches();
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      clearInterval(syncInterval);
+    };
+  }, [syncOfflinePunches]);
 
   const startCamera = async () => {
     setErrorMessage(null);
@@ -69,12 +151,41 @@ export default function Kiosk() {
       isLocked.current = true;
       setIsProcessing(true);
 
+      const timestamp = new Date().toISOString();
+
+      // CAPTURA DE GEOLOCALIZAÇÃO
+      let latitude: number | null = null;
+      let longitude: number | null = null;
+
+      try {
+        const pos: any = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 5000,
+            maximumAge: 0
+          });
+        });
+        latitude = pos.coords.latitude;
+        longitude = pos.coords.longitude;
+      } catch (err) {
+        console.warn("Não foi possível obter geolocalização:", err);
+      }
+
       try {
         const response = await fetch(`${API_URL}/checkin`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ faceDescriptor: Array.from(descriptor) }),
+          headers: { 
+            "Content-Type": "application/json",
+            ...(companyId ? { "x-tenant-id": companyId } : {})
+          },
+          body: JSON.stringify({ 
+            faceDescriptor: Array.from(descriptor), 
+            timestamp,
+            latitude,
+            longitude
+          }),
         });
+
 
         if (response.ok) {
           const data = await response.json();
@@ -89,35 +200,47 @@ export default function Kiosk() {
             isLocked.current = false;
             setIsProcessing(false);
           }, 5000);
-        } else if (response.status === 404) {
-          isLocked.current = false;
-          setIsProcessing(false);
-        } else if (response.status === 429) {
-          setErrorMessage("Aguarde alguns segundos...");
-          setTimeout(() => {
-            isLocked.current = false;
-            setIsProcessing(false);
-            setErrorMessage(null);
-          }, 5000);
         } else {
-          setErrorMessage("Erro de comunicação.");
+          // Trata erros de validação (403 rede/gps, 404 rosto, etc)
+          const data = await response.json();
+          setErrorMessage(data.error || "Erro de validação");
+          
           setTimeout(() => {
             isLocked.current = false;
             setIsProcessing(false);
             setErrorMessage(null);
-          }, 3000);
+          }, 4000);
         }
       } catch {
-        setErrorMessage("Servidor offline.");
+        // Fallback para offline
+        const stored = localStorage.getItem("offline_punches");
+        const punches = stored ? JSON.parse(stored) : [];
+        punches.push({ 
+          faceDescriptor: Array.from(descriptor), 
+          timestamp,
+          latitude,
+          longitude
+        });
+        localStorage.setItem("offline_punches", JSON.stringify(punches));
+
+        stopCamera();
+        setIdentifiedUser({
+          name: "Sincronização pendente",
+          type: "PONTO SALVO OFFLINE",
+          isOffline: true,
+        });
+
         setTimeout(() => {
+          setIdentifiedUser(null);
           isLocked.current = false;
           setIsProcessing(false);
           setErrorMessage(null);
-        }, 3000);
+        }, 5000);
       }
     },
-    [isProcessing, stopCamera],
+    [isProcessing, stopCamera, API_URL],
   );
+
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | undefined;
@@ -200,10 +323,15 @@ export default function Kiosk() {
               marginTop: "5px",
             }}
           >
-            LOOKIN: ECOSSISTEMA DE PONTO
+            PONTO ELETRÔNICO COM BIOMETRIA FACIAL
           </p>
         </div>
-        <div style={{ fontSize: "30px", fontWeight: 900 }}>
+        <div style={{ fontSize: "30px", fontWeight: 900, display: "flex", alignItems: "center", gap: "15px" }}>
+          {!isOnline && (
+            <span style={{ fontSize: "16px", backgroundColor: "#FBBF24", color: "#1E293B", padding: "5px 15px", borderRadius: "20px" }}>
+              MODO OFFLINE
+            </span>
+          )}
           {new Date().toLocaleTimeString("pt-BR", {
             hour: "2-digit",
             minute: "2-digit",
@@ -253,6 +381,22 @@ export default function Kiosk() {
                 >
                   <AlertCircle size={20} /> {errorMessage}
                 </div>
+              ) : !companyId ? (
+                <div
+                  style={{
+                    color: "#EF4444",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    fontWeight: "bold",
+                    background: "rgba(239, 68, 68, 0.1)",
+                    padding: "15px 30px",
+                    borderRadius: "20px",
+                    border: "1px solid rgba(239, 68, 68, 0.2)"
+                  }}
+                >
+                  <AlertCircle size={24} /> Erro de Configuração: companyId ausente na URL.
+                </div>
               ) : !modelsLoaded ? (
                 <div
                   style={{
@@ -271,6 +415,7 @@ export default function Kiosk() {
                   Aproxime seu rosto para o reconhecimento.
                 </p>
               )}
+
             </div>
 
             <div
@@ -359,7 +504,7 @@ export default function Kiosk() {
           >
             <CheckCircle
               size={80}
-              color="#03DAC6"
+              color={identifiedUser.isOffline ? "#FBBF24" : "#03DAC6"}
               style={{ margin: "0 auto 20px" }}
             />
             <p
@@ -369,13 +514,14 @@ export default function Kiosk() {
                 letterSpacing: "2px",
               }}
             >
-              {identifiedUser.type.toUpperCase()} REGISTRADA
+              {identifiedUser.isOffline ? identifiedUser.type : `${identifiedUser.type.toUpperCase()} REGISTRADA`}
             </p>
             <h3
               style={{
                 fontSize: "50px",
                 fontWeight: 900,
                 margin: "10px 0 30px",
+                color: identifiedUser.isOffline ? "#FBBF24" : "inherit"
               }}
             >
               {identifiedUser.name}

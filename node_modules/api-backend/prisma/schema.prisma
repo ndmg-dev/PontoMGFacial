@@ -7,10 +7,29 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Company {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  employees       Employee[]
+  justifications  Justification[]
+  holidays        Holiday[]
+  settings        Setting[]
+  timeLogs        TimeLog[]
+  auditLogs       AuditLog[]
+}
+
 model Employee {
   id             String    @id @default(uuid())
+  companyId      String
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
   name           String
   email          String    @unique
+  phone          String?
   position       String?
   role           String    @default("COLABORADOR")
   workload       Float     @default(8.0)
@@ -18,12 +37,16 @@ model Employee {
   lunchDuration  Int       @default(60)
   faceDescriptor String?
   createdAt      DateTime  @default(now())
+  
   timeLogs       TimeLog[]
   justifications Justification[]
 }
 
 model Justification {
   id          String   @id @default(uuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
   employeeId  String
   date        String   // YYYY-MM-DD
   reason      String
@@ -35,19 +58,30 @@ model Justification {
 }
 
 model Holiday {
-  id    String   @id @default(uuid())
-  name  String
-  date  String   // YYYY-MM-DD
+  id        String   @id @default(uuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  name      String
+  date      String   // YYYY-MM-DD
 }
 
 model Setting {
-  id    String   @id @default(uuid())
-  key   String   @unique
-  value String
+  id        String   @id @default(uuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  key       String
+  value     String
+
+  @@unique([companyId, key])
 }
 
 model TimeLog {
   id           String   @id @default(uuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
   employeeId   String
   employeeName String
   recordType   String
@@ -58,6 +92,9 @@ model TimeLog {
 
 model AuditLog {
   id        String   @id @default(uuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
   action    String   // EX: "CRIOU_FUNCIONARIO", "JUSTIFICOU_DIA"
   entity    String   // EX: "Employee", "Justification"
   actor     String   // EX: "Gestor Eduardo"
