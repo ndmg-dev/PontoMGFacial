@@ -8,16 +8,17 @@ import Team from "./pages/admin/Team";
 import Profile from "./pages/admin/Profile";
 import Reports from "./pages/admin/Reports";
 import Layout from "./components/layout/Layout";
-import BioRegister from "./pages/admin/BioRegister";
+import AdminFaceRegister from "./components/AdminFaceRegister";
 import PunchClock from "./pages/admin/PunchClock";
+import SettingsPage from "./pages/admin/Settings";
 
 export default function App() {
   const [auth, setAuth] = React.useState<boolean>(false);
   const [loading, setLoading] = React.useState<boolean>(true);
 
   React.useEffect(() => {
-    const token = localStorage.getItem("pontomg_token");
-    setAuth(!!token);
+    // const token = localStorage.getItem("lookin_token");
+    setAuth(true); // TODO: Reativar quando o Login for implementado
     setLoading(false);
   }, []);
 
@@ -32,9 +33,10 @@ export default function App() {
             <Route path="/admin/dashboard" element={<Dashboard />} />
             <Route path="/registrar-ponto" element={<PunchClock />} />
             <Route path="/admin/equipe" element={<Team />} />
-            <Route path="/admin/biometria" element={<BioRegister />} />
+            <Route path="/admin/biometria" element={<AdminFaceRegister />} />
             <Route path="/admin/perfil" element={<Profile />} />
             <Route path="/admin/relatorios" element={<Reports />} />
+            <Route path="/admin/config" element={<SettingsPage />} />
 
             <Route path="*" element={<Navigate to="/admin/dashboard" />} />
           </Route>

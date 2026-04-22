@@ -15,7 +15,7 @@ export default function Kiosk() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const API_URL = "http://10.0.0.232:3333";
+  const API_URL = "http://localhost:3333";
 
   // Carrega os modelos primeiro
   useEffect(() => {
@@ -70,7 +70,7 @@ export default function Kiosk() {
       setIsProcessing(true);
 
       try {
-        const response = await fetch(`${API_URL}/api/check-in/facial`, {
+        const response = await fetch(`${API_URL}/checkin`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ faceDescriptor: Array.from(descriptor) }),
@@ -134,7 +134,7 @@ export default function Kiosk() {
             const det = await faceapi
               .detectSingleFace(
                 videoRef.current,
-                new faceapi.TinyFaceDetectorOptions(),
+                new faceapi.TinyFaceDetectorOptions({ inputSize: 416 }),
               )
               .withFaceLandmarks()
               .withFaceDescriptor();
@@ -195,12 +195,12 @@ export default function Kiosk() {
             style={{
               fontSize: "10px",
               fontWeight: "bold",
-              color: "#03DAC6",
+              color: "#94A3B8",
               letterSpacing: "3px",
               marginTop: "5px",
             }}
           >
-            Sistema de Ponto com Biometria Facial
+            LOOKIN: ECOSSISTEMA DE PONTO
           </p>
         </div>
         <div style={{ fontSize: "30px", fontWeight: 900 }}>

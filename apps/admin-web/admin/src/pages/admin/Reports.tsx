@@ -1,105 +1,650 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, Fragment } from "react";
 import { 
   FileText, 
-  Download, 
   Calendar, 
-  ChevronLeft, 
-  ChevronRight,
-  FileSpreadsheet
-} from "lucide-react";
+  Search, 
+  ChevronRight, 
+  Download,
+  Printer,
+  XCircle,
+  FileBarChart,
+  Clock,
+  User,
+  AlertCircle,
+  Pencil,
+  CheckCircle2,
+  TrendingUp
+} from 'lucide-react';
+import { API_URL } from "../../config";
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
-interface ReportData {
+interface Employee {
   id: string;
   name: string;
-  email: string;
-  totalHours: string;
-  daysPresent: number;
-  status: "OK" | "PENDENTE";
+  position?: string;
+  workload?: number;
 }
 
-export default function Reports() {
-  // 1. Declaramos o estado com a tipagem correta
-  const [reports, setReports] = useState<ReportData[]>([]);
-  
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  });
+interface AnalyticsData {
+  employeeId: string;
+  employeeName: string;
+  date: string;
+  totalMinutes: number;
+  workedHours: string;
+  balanceMinutes: number;
+  isComplete: boolean;
+  status: string;
+  arrivalStatus: string;
+  arrivalTime: string;
+  items: any[];
+  justification?: string;
+}
 
-  
+export default function ReportsAdmin() {
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [selectedEmpId, setSelectedEmpId] = useState("");
+  const [analytics, setAnalytics] = useState<AnalyticsData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [justifyingDay, setJustifyingDay] = useState<any>(null);
+  const [justificationReason, setJustificationReason] = useState('');
+  const [savingJustification, setSavingJustification] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [justificationHistory, setJustificationHistory] = useState<any[]>([]);
+  const [justificationType, setJustificationType] = useState('ABONO');
+  const [isGestorOverride, setIsGestorOverride] = useState(true);
+  const [companyInfo, setCompanyInfo] = useState({ name: '', cnpj: '', address: '' });
+  const [reportMonth, setReportMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
+  const [isFrozen, setIsFrozen] = useState(false);
+  const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
+
+  const toggleDate = (dateKey: string) => {
+    setCollapsedDates(prev => ({ ...prev, [dateKey]: !prev[dateKey] }));
+  };
+  // 1. Carregar lista de funcionários para o filtro
+  const fetchEmployees = async () => {
+    try {
+      const res = await fetch(`${API_URL}/employees`);
+      const data = await res.json();
+      setEmployees(data);
+    } catch (error) {
+      console.error("Erro ao buscar funcionários:", error);
+    }
+  };
+
+  // 2. Carregar Analytics (Banco de Horas)
+  const fetchAnalytics = async () => {
+    setLoading(true);
+    try {
+      // Usamos as datas de início e fim do mês selecionado
+      const year = reportMonth.split('-')[0];
+      const month = reportMonth.split('-')[1];
+      const startDate = `${reportMonth}-01`;
+      const endDate = new Date(Number(year), Number(month), 0).toISOString().split('T')[0];
+
+      const url = `${API_URL}/api/reports/analytics?employeeId=${selectedEmpId}&startDate=${startDate}&endDate=${endDate}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      
+      setAnalytics(data.days || []);
+      setIsFrozen(data.isFrozen || false);
+    } catch (error) {
+      console.error("Erro ao carregar analytics:", error);
+      setAnalytics([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchCompanyInfo = async () => {
+    try {
+      const res = await fetch(`${API_URL}/api/settings`);
+      const data = await res.json();
+      setCompanyInfo({
+        name: data.find((s: any) => s.key === 'COMPANY_NAME')?.value || 'LOOKIN TECH LTDA',
+        cnpj: data.find((s: any) => s.key === 'COMPANY_CNPJ')?.value || '00.000.000/0001-00',
+        address: data.find((s: any) => s.key === 'COMPANY_ADDRESS')?.value || 'Rua Corporativa, 123'
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   useEffect(() => {
-    const fetchRealData = async () => {
-      try {
-        const res = await fetch(`http://localhost:3333/api/reports?month=${selectedMonth}`);
-        
-        if (!res.ok) throw new Error("Erro ao buscar dados do servidor");
-        
-        const data = await res.json();
-        setReports(data);
-      } catch (err) {
-        console.error("Erro na requisição:", err);
+    fetchEmployees();
+    fetchCompanyInfo();
+  }, []);
+
+  useEffect(() => {
+    fetchAnalytics();
+  }, [selectedEmpId, reportMonth]);
+
+  // Cálculos de Resumo
+  const totalWorkedMinutes = analytics.reduce((acc, curr) => acc + curr.totalMinutes, 0);
+  const totalBalanceMinutes = analytics.reduce((acc, curr) => acc + curr.balanceMinutes, 0);
+  
+  const formatMinutes = (minutes: number) => {
+    const isNeg = minutes < 0;
+    const absMins = Math.abs(Math.round(minutes));
+    const h = Math.floor(absMins / 60);
+    const m = absMins % 60;
+    return `${isNeg ? '-' : '+'}${h}h ${m}m`;
+  };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'Extra': return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+      case 'Débito': return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+      case 'Justificado': return 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
+      default: return 'bg-slate-500/10 text-slate-400 border-slate-500/20';
+    }
+  };
+
+  const handleOpenJustify = async (day: any) => {
+    setJustifyingDay(day);
+    setJustificationReason(''); 
+    setJustificationType('ABONO');
+    setIsGestorOverride(false);
+    
+    // Busca histórico
+    try {
+      const res = await fetch(`${API_URL}/api/justifications/${day.employeeId}/${day.date}`);
+      const data = await res.json();
+      setJustificationHistory(data);
+    } catch (error) {
+      console.error("Erro ao buscar histórico:", error);
+    }
+  };
+
+  const handleSaveJustification = async () => {
+    if (!justifyingDay || !justificationReason.trim()) return;
+    
+    setSavingJustification(true);
+    try {
+      const adminData = JSON.parse(localStorage.getItem('lookin_admin') || '{}');
+      
+      const response = await fetch(`${API_URL}/api/justifications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeId: justifyingDay.employeeId,
+          date: justifyingDay.date,
+          reason: justificationReason,
+          type: justificationType,
+          isGestorOverride,
+          approvedBy: adminData.name || 'Gestor'
+        })
+      });
+
+      if (response.ok) {
+        setJustifyingDay(null);
+        setJustificationReason('');
+        fetchAnalytics(); // Recarrega os dados para mostrar o abono aplicado
       }
-    };
+    } catch (err) {
+      console.error("Erro ao salvar justificativa:", err);
+    } finally {
+      setSavingJustification(false);
+    }
+  };
 
-    fetchRealData();
-  }, [selectedMonth]);
+  // 4. Geração de Relatórios PDF
+  // 4. Geração de Relatórios PDF (V7.0 - Premium)
+  const exportToPDF = (individual = false) => {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    
+    let empsToProcess = [];
+    if (individual && selectedEmpId) {
+      empsToProcess = employees.filter(e => e.id === selectedEmpId);
+    } else {
+      // Pega todos que têm registros em 'analytics' para evitar páginas em branco
+      const uniqueEmpIds = Array.from(new Set(analytics.map(a => a.employeeId)));
+      empsToProcess = employees.filter(e => uniqueEmpIds.includes(e.id));
+    }
 
-  const handleExport = () => {
-    if (reports.length === 0) return;
-    let csv = "Nome;Horas\n";
-    reports.forEach(r => csv += `${r.name};${r.totalHours}\n`);
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "ponto.csv";
-    a.click();
+    if (empsToProcess.length === 0) {
+       alert("Sem dados para exportar.");
+       return;
+    }
+
+    empsToProcess.forEach((emp, index) => {
+      if (index > 0) doc.addPage();
+      
+      // 1. Dados da Empresa
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(18);
+      doc.setTextColor(0, 0, 0); // Preto Puro
+      doc.text("ESPELHO DE REGISTRO DE PONTO", 14, 20);
+      
+      doc.setFontSize(9);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(60, 60, 60);
+      doc.text(`Identificador do Sistema: LOOKIN-PRO`, 14, 26);
+      doc.text(`Data de Emissão: ${new Date().toLocaleString('pt-BR')}`, pageWidth - 14, 26, { align: 'right' });
+      
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.5);
+      doc.line(14, 32, pageWidth - 14, 32);
+
+      doc.setTextColor(0, 0, 0);
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "bold");
+      doc.text(companyInfo.name || 'EMPRESA NÃO CONFIGURADA', 14, 42);
+      
+      doc.setFontSize(9);
+      doc.setFont("helvetica", "normal");
+      doc.text(`CNPJ: ${companyInfo.cnpj}`, 14, 48);
+      doc.text(`Endereço: ${companyInfo.address}`, 14, 53);
+
+      // 2. Dados do Colaborador
+      doc.setFont("helvetica", "bold");
+      doc.text(`COLABORADOR: ${emp?.name.toUpperCase()}`, 14, 65);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Cargo: ${emp?.position || '-'}  |  Carga Horária: ${emp?.workload || 8}h  |  Mês/Ano: ${reportMonth}`, 14, 70);
+
+      // 3. Folha de Ponto
+      const empAnalytics = analytics.filter(a => a.employeeId === emp.id).sort((a,b) => a.date.localeCompare(b.date));
+      let totalBalance = 0;
+
+      const tableData = empAnalytics.map(item => {
+        totalBalance += item.balanceMinutes;
+        return [
+          new Date(item.date + 'T12:00:00').toLocaleDateString('pt-BR'),
+          item.items[0]?.timestamp ? new Date(item.items[0].timestamp).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'}) : '-',
+          item.items[1]?.timestamp ? new Date(item.items[1].timestamp).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'}) : '-',
+          item.items[2]?.timestamp ? new Date(item.items[2].timestamp).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'}) : '-',
+          item.items[3]?.timestamp ? new Date(item.items[3].timestamp).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'}) : '-',
+          `${item.balanceMinutes >= 0 ? '+' : ''}${item.balanceMinutes}m`,
+          item.justification ? 'ABONADO' : item.items.length === 0 ? 'FALTA' : 'NORMAL'
+        ];
+      });
+
+      autoTable(doc, {
+        head: [['DATA', 'ENT 1', 'SAÍ ALM', 'RET ALM', 'SAÍ 1', 'SALDO', 'STATUS']],
+        body: tableData,
+        startY: 75,
+        theme: 'grid',
+        styles: { fontSize: 7, font: 'helvetica', cellPadding: 2 },
+        headStyles: { fillColor: [40, 40, 40], textColor: [255, 255, 255], fontStyle: 'bold' },
+        columnStyles: { 5: { fontStyle: 'bold' }, 6: { fontSize: 6 } }
+      });
+
+      // 4. Resumo e Horas Extras
+      let finalY = (doc as any).lastAutoTable.finalY + 10;
+      doc.setFontSize(9);
+      doc.setFont("helvetica", "bold");
+      doc.text("RESUMO DO PERÍODO DO COLABORADOR", 14, finalY);
+      doc.setFont("helvetica", "normal");
+      
+      const balanceSign = totalBalance >= 0 ? '+' : '-';
+      const balanceH = Math.floor(Math.abs(totalBalance) / 60);
+      const balanceM = Math.abs(totalBalance) % 60;
+      doc.text(`Saldo Final de Horas: ${balanceSign}${balanceH}h ${balanceM}m`, 14, finalY + 6);
+      
+      finalY += 25;
+      const pageHeight = doc.internal.pageSize.getHeight();
+      
+      if (finalY < pageHeight - 40) {
+         doc.setFontSize(8);
+         doc.setDrawColor(180, 180, 180);
+         // Linha colaborador
+         doc.line(14, finalY + 10, 90, finalY + 10);
+         doc.text("ASSINATURA DO COLABORADOR", 14, finalY + 15);
+         
+         // Linha gestor
+         doc.line(120, finalY + 10, pageWidth - 14, finalY + 10);
+         doc.text("CARIMBO E ASSINATURA DA EMPRESA", 120, finalY + 15);
+      }
+    });
+
+    const fileName = `LookIn_EspelhoPonto_${individual ? 'Individual' : 'Geral'}_${new Date().getTime()}.pdf`;
+    
+    try {
+      const pdfBlob = new Blob([doc.output('arraybuffer')], { type: 'application/pdf' });
+      const pdfUrl = URL.createObjectURL(pdfBlob);
+      const newWin = window.open(pdfUrl, '_blank');
+      
+      // Se tiver bloqueador de popup, jspdf fallback
+      if (!newWin) {
+         doc.save(fileName);
+      }
+      
+      // Lembre de limpar URL após tempo seguro se abrir aba
+      setTimeout(() => window.URL.revokeObjectURL(pdfUrl), 60000); // aguarda 60s
+    } catch (e) {
+      console.error("Erro no PDF:", e);
+      doc.save(fileName); // Fallback absoluto
+    }
   };
 
   return (
-    <div className="space-y-8 p-4 animate-in fade-in duration-700">
-      {/* Filtro */}
-      <div className="bg-white p-8 rounded-[32px] shadow-sm border border-slate-200 flex justify-between items-center">
-        <div className="flex items-center gap-4">
-          <Calendar className="text-red-600" />
-          <input 
-            type="month" 
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
-            className="font-bold outline-none"
-          />
-        </div>
-        <button onClick={handleExport} className="bg-green-600 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2">
-          <Download size={18} /> Exportar
-        </button>
-      </div>
-
-      {/* Tabela */}
-      <div className="bg-white rounded-[32px] shadow-sm border border-slate-200 overflow-hidden">
-        <div className="p-6 border-b flex justify-between items-center">
-          <h3 className="font-black text-slate-800 flex items-center gap-2">
-            <FileText size={20} /> Relatórios Mensais
-          </h3>
-          <div className="flex gap-2">
-            <ChevronLeft size={20} className="text-slate-300" />
-            <ChevronRight size={20} className="text-slate-300" />
-          </div>
+    <div className="flex flex-col gap-8 w-full text-slate-200 pb-20">
+      
+      {/* HEADER SECTION */}
+      <div className="bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2.5rem] p-8 shadow-2xl relative overflow-hidden">
+        <div className="absolute top-0 right-0 p-12 opacity-5">
+           <FileText size={180} />
         </div>
         
-        <table className="w-full text-left">
-          <tbody className="divide-y">
-            {reports.map(r => (
-              <tr key={r.id} className="hover:bg-slate-50">
-                <td className="p-6 font-bold">{r.name}</td>
-                <td className="p-6 text-slate-500">{r.totalHours} hrs</td>
-                <td className="p-6 text-right">
-                   <FileSpreadsheet size={18} className="inline text-slate-300" />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8 relative z-10">
+          <div className="flex items-center gap-4">
+             <div className="p-4 bg-[#03DAC6]/10 rounded-3xl border border-[#03DAC6]/20 shadow-[0_0_20px_rgba(3,218,198,0.1)]">
+                <FileText className="w-8 h-8 text-[#03DAC6]" />
+             </div>
+             <div>
+                <h1 className="text-3xl font-black text-white tracking-tight italic">Espelho de Ponto</h1>
+                <p className="text-sm font-medium text-slate-400">Auditoria e conferência de jornada legal.</p>
+             </div>
+          </div>
+
+          {isFrozen && (
+             <div className="flex items-center gap-2 px-4 py-2 bg-amber-500/10 border border-amber-500/20 rounded-full animate-pulse shadow-[0_0_15px_rgba(245,158,11,0.1)]">
+                <AlertCircle className="w-4 h-4 text-amber-500" />
+                <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Mês Encerrado</span>
+             </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex bg-[#03DAC6]/10 p-1 rounded-2xl border border-[#03DAC6]/20">
+               <button 
+                 onClick={() => exportToPDF(!!selectedEmpId)} 
+                 className="flex items-center gap-2 px-6 py-2.5 rounded-xl transition-all text-xs font-black bg-[#03DAC6] text-slate-900 shadow-[0_0_15px_rgba(3,218,198,0.3)] hover:shadow-[0_0_25px_rgba(3,218,198,0.5)] hover:bg-[#02b3a3] hover:scale-105 active:scale-95"
+               >
+                  <Printer size={16} /> EXPORTAR PDF
+               </button>
+            </div>
+            
+            <select 
+              className="bg-slate-900 border border-slate-700 rounded-2xl px-6 py-3.5 text-sm font-bold text-white outline-none focus:border-[#03DAC6] shadow-xl"
+              value={selectedEmpId}
+              onChange={(e) => setSelectedEmpId(e.target.value)}
+            >
+              <option value="">TODOS OS COLABORADORES</option>
+              {employees.map(emp => (
+                <option key={emp.id} value={emp.id}>{emp.name.toUpperCase()}</option>
+              ))}
+            </select>
+          </div>
+        </div>
       </div>
+
+      {/* PREMIUM LOOKIN DATA VIEW */}
+      <div className="bg-slate-800/20 backdrop-blur-3xl border border-slate-700/30 rounded-[3rem] p-1 shadow-[0_0_50px_rgba(0,0,0,0.3)] relative overflow-hidden">
+         <div className="bg-slate-900/40 rounded-[2.8rem] overflow-hidden p-10 min-h-[800px] relative">
+            
+            {/* AMBIENT GLOWS */}
+            <div className="absolute -top-20 -left-20 w-80 h-80 bg-[#03DAC6]/5 rounded-full blur-[100px] pointer-events-none" />
+            <div className="absolute -bottom-20 -right-20 w-80 h-80 bg-indigo-500/5 rounded-full blur-[100px] pointer-events-none" />
+
+            {/* HEADER OVERLAY */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-800 pb-10 mb-10 gap-6">
+               <div className="space-y-2">
+                  <div className="flex items-center gap-3">
+                    <div className="w-2 h-8 bg-gradient-to-b from-[#03DAC6] to-cyan-800 rounded-full" />
+                    <h2 className="text-3xl font-black text-white tracking-tighter uppercase">{companyInfo.name}</h2>
+                  </div>
+                  <div className="flex items-center gap-4 ml-5">
+                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest bg-slate-800/80 px-2 py-1 rounded">CNPJ: {companyInfo.cnpj}</span>
+                    <span className="text-[10px] font-bold text-slate-400 italic">{companyInfo.address}</span>
+                  </div>
+               </div>
+               
+               <div className="flex flex-col items-end gap-2">
+                  <div className="flex items-center gap-2 p-1 bg-slate-900 border border-slate-700/50 rounded-xl">
+                    <label className="flex items-center gap-2 px-3 py-1.5 text-slate-400 font-bold text-xs uppercase cursor-pointer hover:text-slate-300 transition-colors">
+                      <Calendar size={14} className="text-[#03DAC6]" />
+                      <span className="tracking-widest">REF:</span>
+                      <input 
+                        type="month"
+                        value={reportMonth}
+                        onChange={(e) => setReportMonth(e.target.value)}
+                        className="bg-transparent border-none outline-none text-white font-mono text-sm focus:ring-0 w-[160px] cursor-pointer"
+                      />
+                    </label>
+                  </div>
+               </div>
+            </div>
+
+            {selectedEmpId && (
+               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+                  <div className="bg-slate-800/50 border border-slate-700/50 p-6 rounded-3xl hover:border-[#03DAC6]/30 transition-all group">
+                    <div className="flex items-center gap-4">
+                        <div className="w-14 h-14 bg-gradient-to-br from-[#03DAC6] to-cyan-900 rounded-2xl flex items-center justify-center font-black text-slate-900 text-xl shadow-lg shadow-cyan-500/10">
+                          {employees.find(e => e.id === selectedEmpId)?.name?.charAt(0) || '?'}
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-black text-[#03DAC6] uppercase tracking-widest mb-1">Colaborador</p>
+                          <p className="text-lg font-bold text-white leading-tight">{employees.find(e => e.id === selectedEmpId)?.name || 'Todos'}</p>
+                        </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-800/50 border border-slate-700/50 p-6 rounded-3xl group">
+                     <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-3">Cargo / Função</p>
+                     <div className="flex items-center gap-3">
+                        <div className="p-2 bg-slate-700/50 rounded-lg text-slate-400 group-hover:text-white transition-colors">
+                           <User size={18} />
+                        </div>
+                        <p className="text-md font-bold text-slate-200">{employees.find(e => e.id === selectedEmpId)?.position || '-'}</p>
+                     </div>
+                  </div>
+
+                  <div className="bg-slate-800/50 border border-slate-700/50 p-6 rounded-3xl group">
+                     <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-3">Jornada Semanal</p>
+                     <div className="flex items-center gap-3">
+                        <div className="p-2 bg-slate-700/50 rounded-lg text-slate-400 group-hover:text-[#03DAC6] transition-colors">
+                           <Clock size={18} />
+                        </div>
+                        <p className="text-md font-bold text-slate-200">{employees.find(e => e.id === selectedEmpId)?.workload || 8} horas</p>
+                     </div>
+                  </div>
+               </div>
+            )}
+
+            <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/40 backdrop-blur-md">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-800/80 text-slate-400 uppercase text-[9px] font-black tracking-[0.2em]">
+                      {selectedEmpId === "" ? (
+                        <th className="px-6 py-5 border-b border-slate-700/50 w-1/4">Colaborador</th>
+                      ) : (
+                        <th className="px-6 py-5 border-b border-slate-700/50 text-center w-24">Data</th>
+                      )}
+                      <th className="px-6 py-5 border-b border-slate-700/50">Entradas / Saídas</th>
+                      <th className="px-6 py-5 border-b border-slate-700/50 text-right">Saldo</th>
+                      <th className="px-4 py-5 border-b border-slate-700/50">Status / Justificativa</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/40">
+                    {analytics.map((item, idx) => {
+                      const showDateHeader = selectedEmpId === "" && (idx === 0 || item.date !== analytics[idx - 1].date);
+                      return (
+                        <Fragment key={idx}>
+                          {showDateHeader && (
+                            <tr 
+                              className="bg-slate-800/90 border-t-[6px] border-slate-900 cursor-pointer hover:bg-slate-800 transition-colors group/header"
+                              onClick={() => toggleDate(item.date)}
+                            >
+                              <td colSpan={4} className="px-6 py-4">
+                                <div className="flex items-center gap-4">
+                                  <div className="bg-slate-900 px-4 py-2 rounded-xl border border-slate-700/50 shadow-inner flex flex-col items-center justify-center">
+                                    <span className="text-sm font-black text-[#03DAC6]">
+                                      {new Date(item.date + 'T12:00:00').toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'})}
+                                    </span>
+                                  </div>
+                                  <div className="flex flex-col">
+                                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                                      {new Date(item.date + 'T12:00:00').toLocaleDateString('pt-BR', {weekday: 'long'})}
+                                    </span>
+                                  </div>
+                                  <div className="ml-auto p-1.5 rounded-lg bg-slate-900/50 text-slate-500 group-hover/header:bg-[#03DAC6]/10 group-hover/header:text-[#03DAC6] transition-all">
+                                    <ChevronRight className={`w-4 h-4 transition-transform duration-300 ${!collapsedDates[item.date] ? 'rotate-90' : ''}`} />
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                          {(!collapsedDates[item.date] || selectedEmpId !== "") && (
+                           <tr className="group hover:bg-[#03DAC6]/5 transition-all">
+                            {selectedEmpId === "" ? (
+                              <td className="px-6 py-5 text-sm text-slate-200 font-bold whitespace-nowrap lg:pl-10 border-l-2 border-transparent group-hover:border-[#03DAC6]">
+                                {item.employeeName}
+                              </td>
+                            ) : (
+                              <td className="px-6 py-5 text-xs text-slate-300 font-mono font-bold text-center">
+                                {new Date(item.date + 'T12:00:00').toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'})}
+                                <div className="text-[8px] text-slate-500 uppercase mt-1">
+                                  {new Date(item.date + 'T12:00:00').toLocaleDateString('pt-BR', {weekday: 'short'})}
+                                </div>
+                              </td>
+                            )}
+                        
+                        <td className="px-6 py-5">
+                          <div className="flex items-center gap-3">
+                             {[0,1,2,3].map(i => (
+                               <div key={i} className={`px-2.5 py-1.5 rounded-lg font-mono text-[11px] font-bold border ${
+                                 item.items[i] 
+                                   ? 'bg-slate-800 text-slate-200 border-slate-700 group-hover:border-[#03DAC6]/20' 
+                                   : 'bg-slate-900/50 text-slate-700 border-dashed border-slate-800'
+                               }`}>
+                                 {item.items[i] ? new Date(item.items[i].timestamp).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}) : '--:--'}
+                               </div>
+                             ))}
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-5 text-right font-black">
+                           <span className={`px-3 py-1.5 rounded-xl text-xs ${item.balanceMinutes >= 0 ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}>
+                              {formatMinutes(item.balanceMinutes)}
+                           </span>
+                        </td>
+
+                        <td className="px-4 py-5">
+                          <div className="flex items-center justify-between gap-4">
+                             <div className="flex flex-col">
+                                {item.justification ? (
+                                   <div className="flex items-center gap-1.5 text-cyan-400">
+                                      <CheckCircle2 size={12} />
+                                      <span className="text-[9px] font-black uppercase tracking-wider">{item.status}</span>
+                                   </div>
+                                ) : (
+                                   <span className="text-[9px] font-black uppercase tracking-wider text-slate-600">
+                                      {item.items.length === 0 ? 'Sem Registro' : 'Normal'}
+                                   </span>
+                                )}
+                                <span className="text-[10px] text-slate-400 truncate max-w-[120px] font-medium mt-0.5">
+                                   {item.justification || '-'}
+                                </span>
+                             </div>
+                             <button 
+                               onClick={() => handleOpenJustify(item)}
+                               className="p-2 hover:bg-slate-800 rounded-xl text-slate-600 hover:text-[#03DAC6] transition-all"
+                             >
+                                <Pencil size={14} />
+                             </button>
+                          </div>
+                        </td>
+                     </tr>
+                      )}
+                    </Fragment>
+                    );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* DASHBOARD-STYLE SUMMARY FOOTER */}
+            <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-8 items-center bg-slate-800/20 p-8 rounded-[2rem] border border-slate-700/20">
+               <div className="flex items-center gap-6">
+                  <div className="w-16 h-16 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center justify-center text-emerald-400">
+                     <TrendingUp className="w-8 h-8" />
+                  </div>
+                  <div>
+                    <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] mb-1">Status do Ciclo</h4>
+                    <p className="text-xl font-bold text-white">Totalmente Auditado</p>
+                  </div>
+               </div>
+
+               <div className="md:text-right">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">SALDO MENSAL ACUMULADO</p>
+                  <p className={`text-5xl font-black italic ${totalBalanceMinutes >= 0 ? 'text-[#03DAC6] drop-shadow-[0_0_15px_rgba(3,218,198,0.2)]' : 'text-rose-500'}`}>
+                     {formatMinutes(totalBalanceMinutes)}
+                  </p>
+               </div>
+            </div>
+
+         </div>
+      </div>
+      
+      {/* Modal de Justificativa */}
+      {justifyingDay && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 p-6 rounded-2xl w-full max-w-md shadow-2xl">
+                <div className="flex items-center gap-3 mb-6 text-slate-200">
+                  <div className="w-10 h-10 rounded-xl bg-cyan-500/20 flex items-center justify-center text-cyan-400">
+                    <FileText size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-white">Adicionar Justificativa</h3>
+                    <p className="text-xs text-slate-400">{justifyingDay.employeeName} - {new Date(justifyingDay.date + 'T12:00:00').toLocaleDateString('pt-BR')}</p>
+                  </div>
+                </div>
+
+                {/* TIPO DE JUSTIFICATIVA */}
+                <div className="mb-6">
+                  <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3">Categoria</label>
+                  <div className="flex gap-2">
+                     {['ABONO', 'FERIAS', 'FOLGA'].map(t => (
+                        <button
+                          key={t}
+                          onClick={() => setJustificationType(t)}
+                          className={`flex-1 py-2 px-3 rounded-xl border text-[10px] font-bold transition-all ${
+                            justificationType === t 
+                              ? 'bg-[#03DAC6]/10 border-[#03DAC6]/40 text-[#03DAC6]' 
+                              : 'bg-slate-800 border-slate-700 text-slate-500 hover:border-slate-600'
+                          }`}
+                        >
+                          {t === 'ABONO' ? 'Abonar' : t === 'FERIAS' ? 'Férias' : 'Folga'}
+                        </button>
+                     ))}
+                  </div>
+                </div>
+
+                <div className="mb-6">
+                  <label className="block text-[10px] font-black text-[#03DAC6] uppercase tracking-widest mb-2">Motivo</label>
+                  <textarea 
+                    value={justificationReason}
+                    onChange={(e) => setJustificationReason(e.target.value)}
+                    placeholder="Descreva o motivo..."
+                    className="w-full h-32 bg-slate-800 border border-slate-700 rounded-xl p-3 text-white text-sm focus:border-[#03DAC6] outline-none transition-all resize-none"
+                  />
+                  
+
+                </div>
+
+                <div className="flex gap-3">
+                  <button 
+                    onClick={() => setJustifyingDay(null)}
+                    disabled={savingJustification}
+                    className="flex-1 py-3 rounded-xl bg-slate-800 text-slate-400 font-bold text-xs hover:bg-slate-700 transition-all uppercase tracking-widest"
+                  >
+                    Voltar
+                  </button>
+                  <button 
+                    onClick={handleSaveJustification}
+                    disabled={savingJustification || !justificationReason.trim()}
+                    className="flex-1 py-3 rounded-xl bg-[#03DAC6] text-slate-900 font-bold text-xs hover:bg-[#02bfaa] transition-all uppercase tracking-widest disabled:opacity-50"
+                  >
+                    {savingJustification ? 'Salvando...' : 'Justificar'}
+                  </button>
+                </div>
+              </div>
+        </div>
+      )}
+
     </div>
   );
 }

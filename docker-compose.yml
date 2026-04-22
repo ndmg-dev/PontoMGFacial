@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  # 1. Seu Backend
+  api:
+    container_name: lookin_api
+    build:
+      context: .
+      dockerfile: services/api-backend/Dockerfile
+    ports:
+      - "3333:3333"
+    volumes:
+      # Lembre-se: mapeie o ARQUIVO específico, e não a pasta inteira
+      - ./db_data/ponto.db:/app/services/api-backend/ponto.db
+    restart: always
+
+  # 2. Seu Painel Admin
+  admin:
+    container_name: lookin_admin
+    build:
+      context: .
+      dockerfile: apps/admin-web/admin/Dockerfile
+    ports:
+      - "8080:80" # Acessado na porta 8080
+    depends_on:
+      - api
+    restart: always
+
+  # 3. Seu Kiosk
+  kiosk:
+    container_name: lookin_kiosk
+    build:
+      context: .
+      dockerfile: apps/kiosk/Dockerfile
+    ports:
+      - "80:80" # Acessado direto no IP
+    depends_on:
+      - api
+    restart: always

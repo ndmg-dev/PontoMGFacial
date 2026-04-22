@@ -3,73 +3,64 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
-// ==========================================
-// 1. TABELA DE ADMINISTRADORES (Novo!)
-// ==========================================
-model Admin {
-  id             String     @id @default(uuid())
-  name           String
-  email          String     @unique
-  passwordHash   String     // Nunca salvamos a senha em texto puro
-  createdAt      DateTime   @default(now())
-
-  // O que esse admin fez no sistema? (Trilha de Auditoria)
-  createdEmployees Employee[] @relation("AdminCreatedEmployees")
-  adjustedLogs     TimeLog[]  @relation("AdminAdjustedLogs")
-
-  @@map("admins")
-}
-
-// ==========================================
-// 2. TABELA DE FUNCIONÁRIOS (Atualizada)
-// ==========================================
 model Employee {
-  id               String    @id @default(uuid())
-  email            String    @unique
-  name             String
-  picture          String?
-  faceDescriptor   String?   
-  createdAt        DateTime  @default(now())
-  timeLogs         TimeLog[]
-
-  // Auditoria: Quem aprovou/cadastrou este funcionário?
-  createdByAdminId String?
-  createdBy        Admin?    @relation("AdminCreatedEmployees", fields: [createdByAdminId], references: [id])
-
-  @@map("employees")
+  id             String    @id @default(uuid())
+  name           String
+  email          String    @unique
+  position       String?
+  role           String    @default("COLABORADOR")
+  workload       Float     @default(8.0)
+  startTime      String    @default("08:00")
+  lunchDuration  Int       @default(60)
+  faceDescriptor String?
+  createdAt      DateTime  @default(now())
+  timeLogs       TimeLog[]
+  justifications Justification[]
 }
 
-// ==========================================
-// 3. TABELA DE PONTO (Atualizada com Auditoria)
-// ==========================================
+model Justification {
+  id          String   @id @default(uuid())
+  employeeId  String
+  date        String   // YYYY-MM-DD
+  reason      String
+  type        String   @default("ABONO") // ABONO, FERIAS, FOLGA
+  approvedBy  String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model Holiday {
+  id    String   @id @default(uuid())
+  name  String
+  date  String   // YYYY-MM-DD
+}
+
+model Setting {
+  id    String   @id @default(uuid())
+  key   String   @unique
+  value String
+}
+
 model TimeLog {
-  id                String   @id @default(uuid())
-  employeeId        String
-  timestamp         DateTime @default(now())
-  
-  // Jornada ("Entrada", "Saída Almoço", "Retorno", "Saída")
-  recordType        String   @default("Entrada")
+  id           String   @id @default(uuid())
+  employeeId   String
+  employeeName String
+  recordType   String
+  reason       String?
+  timestamp    DateTime @default(now())
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
 
-  // Segurança ("VALID", "INVALID_IP", "FACE_MISMATCH")
-  status            String   @default("VALID") 
-  ipAddress         String?
-  latitude          Float?
-  longitude         Float?
-
-  // ==========================================
-  // AUDITORIA DE ALTERAÇÃO MANUAL (Para o RH)
-  // ==========================================
-  isManual          Boolean   @default(false)
-  originalTimestamp DateTime? // Salva a hora original se o RH editar (Lei Trabalhista)
-  justification     String?   // Ex: "Atestado médico", "Falta de energia"
-  
-  adjustedByAdminId String?
-  adjustedBy        Admin?    @relation("AdminAdjustedLogs", fields: [adjustedByAdminId], references: [id])
-
-  employee          Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-
-  @@map("time_logs")
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String   // EX: "CRIOU_FUNCIONARIO", "JUSTIFICOU_DIA"
+  entity    String   // EX: "Employee", "Justification"
+  actor     String   // EX: "Gestor Eduardo"
+  details   String?  // JSON stringified details
+  createdAt DateTime @default(now())
 }

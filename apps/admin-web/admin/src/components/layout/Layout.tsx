@@ -1,93 +1,99 @@
-import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { 
   LayoutDashboard, 
   Users, 
   FileText, 
-  User, 
+  UserCircle, 
   LogOut, 
-  ShieldCheck 
-} from "lucide-react";
+  ScanFace,
+  Settings
+} from "lucide-react"; 
 
 export default function Layout() {
   const location = useLocation();
-  const navigate = useNavigate();
-  
-  // Pegando o nome do admin - Definindo como string para o TS parar de chorar
-  const adminName: string = localStorage.getItem("pontomg_admin_name") ?? "Admin";
-
-  const handleLogout = () => {
-    localStorage.clear();
-    navigate("/login");
-  };
 
   const navItems = [
-    { path: "/admin/dashboard", icon: <LayoutDashboard size={20} />, label: "Dashboard" },
-    { path: "/admin/equipe", icon: <Users size={20} />, label: "Equipe" },
-    { path: "/admin/relatorios", icon: <FileText size={20} />, label: "Relatórios" },
-    { path: "/admin/perfil", icon: <User size={20} />, label: "Meu Perfil" },
+    { name: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
+    { name: "Cadastrar Biometria", path: "/admin/biometria", icon: ScanFace },
+    { name: "Equipe", path: "/admin/equipe", icon: Users },
+    { name: "Relatórios", path: "/admin/relatorios", icon: FileText },
+    { name: "Configurações", path: "/admin/config", icon: Settings },
+    { name: "Meu Perfil", path: "/admin/perfil", icon: UserCircle },
   ];
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans">
-      {/* Sidebar */}
-      <aside className="w-72 bg-slate-900 text-white p-8 flex flex-col gap-10 shadow-2xl z-10">
-        <div className="flex items-center gap-3">
-          <div className="bg-red-600 p-2 rounded-lg shadow-lg shadow-red-900/40">
-            <ShieldCheck size={24} />
+    <div className="flex min-h-screen bg-[#0B1120] text-slate-300 font-sans">
+      
+      <aside className="w-64 bg-[#111827] border-r border-slate-800 flex flex-col transition-all duration-300">
+        
+        <div className="p-6 border-b border-slate-800 flex justify-center">
+          <div className="flex flex-col items-center">
+            <h1 className="text-4xl font-black italic tracking-tighter">
+              <span style={{ color: "#d8d9db" }}>Look</span>
+              <span style={{ color: "#03DAC6" }}>In</span>
+            </h1>
+            <p style={{ color: "#03DAC6" }} className="text-[9px] font-bold text-slate-500 tracking-[0.2em] mt-1 uppercase">
+              Painel Gerencial
+            </p>
           </div>
-          <h1 className="text-2xl font-black uppercase italic tracking-tighter">
-            Ponto<span className="text-red-500">MG</span>
-          </h1>
         </div>
 
-        <nav className="flex flex-col gap-3">
-          {navItems.map((item) => (
-            <Link
-              key={item.path}
-              to={item.path}
-              className={`flex items-center gap-4 p-4 rounded-xl font-bold transition-all ${
-                location.pathname === item.path 
-                  ? "bg-red-600 shadow-lg text-white" 
-                  : "text-slate-400 hover:text-white hover:bg-white/5"
-              }`}
-            >
-              {item.icon} {item.label}
-            </Link>
-          ))}
+        <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
+          {navItems.map((item) => {
+            const isActive = location.pathname === item.path;
+            const Icon = item.icon;
+
+            return (
+              <Link
+                key={item.name}
+                to={item.path}
+                className={`flex items-center w-full px-4 py-3 rounded-xl transition-all duration-200 group ${
+                  isActive
+                    ? "bg-slate-800/80 text-white shadow-[inset_4px_0_0_0_#03DAC6]" // <-- Barrinha lateral com a cor exata
+                    : "text-slate-400 hover:bg-slate-800/40 hover:text-slate-200"
+                }`}
+              >
+                <Icon
+                  className={`w-5 h-5 mr-3 transition-colors ${
+                    isActive ? "text-[#03DAC6]" : "text-slate-500 group-hover:text-slate-300" // <-- Ícone com a cor exata
+                  }`}
+                />
+                <span className="font-medium">{item.name}</span>
+              </Link>
+            );
+          })}
         </nav>
 
-        {/* INFO DO ADMIN (ONDE A VARIÁVEL É USADA PARA SUMIR A ONDINHA) */}
-        <div className="mt-auto border-t border-white/10 pt-6">
-          <div className="flex items-center gap-3 mb-6 px-2">
-            <div className="w-10 h-10 bg-red-600 rounded-full flex items-center justify-center font-black border-2 border-white/20">
-              {adminName.charAt(0).toUpperCase()}
+        <div className="p-4 border-t border-slate-800">
+          <div className="flex items-center gap-3 px-2 mb-4">
+            <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center border-2 border-slate-600">
+              <span className="text-sm font-bold text-white">E</span>
             </div>
-            <div>
-              <p className="text-sm font-bold leading-none">{adminName}</p>
-              <p className="text-[10px] text-slate-500 font-bold uppercase mt-1">Master Admin</p>
+            <div className="overflow-hidden">
+              <p className="text-sm font-bold text-white truncate">Eduardo</p>
+              <p className="text-xs font-semibold text-slate-500 tracking-wider truncate">GESTOR</p>
             </div>
           </div>
           
           <button 
-            onClick={handleLogout} 
-            className="flex items-center gap-3 text-sm text-slate-400 hover:text-red-400 font-bold transition-colors w-full"
+            onClick={() => {
+              localStorage.removeItem("lookin_token");
+              window.location.href = "/login";
+            }}
+            className="flex items-center w-full px-4 py-2 text-sm font-medium text-slate-400 rounded-lg hover:text-red-400 hover:bg-red-400/10 transition-colors group"
           >
-            <LogOut size={16} /> Encerrar Sessão
+            <LogOut className="w-4 h-4 mr-3 transition-colors group-hover:text-red-400" />
+            Encerrar Sessão
           </button>
         </div>
       </aside>
 
-      {/* Conteúdo da Página */}
-      <main className="flex-1 p-12 overflow-y-auto">
-        <header className="mb-10">
-          <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px] mb-1">Painel Administrativo</p>
-          <h2 className="text-4xl font-black text-slate-800 tracking-tight capitalize">
-            {location.pathname.split('/').pop()}
-          </h2>
-        </header>
-        
-        <Outlet />
+      <main className="flex-1 p-8 overflow-y-auto">
+        <div className="max-w-7xl mx-auto">
+          <Outlet /> 
+        </div>
       </main>
+      
     </div>
   );
 }

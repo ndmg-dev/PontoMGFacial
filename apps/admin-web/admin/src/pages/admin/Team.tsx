@@ -1,177 +1,312 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { UserPlus, Users, Trash2, Camera, ShieldCheck } from "lucide-react";
+import { useState, useEffect } from "react";
+import {
+  UserPlus,
+  Users,
+  Trash2,
+  ScanFace,
+  Mail,
+  Briefcase,
+  User,
+  Shield,
+  ChevronDown,
+  Edit2,
+  X
+} from "lucide-react";
+
+import { API_URL } from "../../config";
 
 interface Employee {
   id: string;
   name: string;
   email: string;
+  position: string | null;
   role: string;
-  position: string;
+  workload: number;
+  startTime: string;
+  lunchDuration: number;
   faceDescriptor: string | null;
 }
 
-export default function Team() {
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [newName, setNewName] = useState("");
-  const [newEmail, setNewEmail] = useState("");
-  const [newRole, setNewRole] = useState("COLABORADOR");
-  const [newPosition, setNewPosition] = useState("");
+export default function TeamAdmin() {
+  const [team, setTeam] = useState<Employee[]>([]);
+  
+  // Estados do formulário
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [position, setPosition] = useState("");
+  const [role, setRole] = useState("COLABORADOR");
+  const [workload, setWorkload] = useState("8.0");
+  const [startTime, setStartTime] = useState("08:00");
+  const [lunchDuration, setLunchDuration] = useState("60");
+  
+  // Estado de Edição
+  const [editingId, setEditingId] = useState<string | null>(null);
 
-  // 1. Função de busca ÚNICA e REUTILIZÁVEL
-  const fetchTeam = useCallback(async () => {
+  const fetchTeam = async () => {
     try {
-      const res = await fetch("http://localhost:3333/employees");
-      if (!res.ok) throw new Error("Falha ao buscar");
+      const res = await fetch(`${API_URL}/employees`);
       const data = await res.json();
-      setEmployees(data); // Aqui os dados REAIS entram no estado
-    } catch (err) {
-      console.error("Erro ao buscar equipe:", err);
-    }
-  }, []);
-
-  // 2. Chama a busca assim que a página abre
-  useEffect(() => {
-    fetchTeam();
-  }, [fetchTeam]);
-
-  // 3. Função de Cadastro corrigida
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch("http://localhost:3333/employees", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newName,
-          email: newEmail,
-          role: newRole,
-          position: newPosition || "Colaborador", // Garante que não vá vazio
-        }),
-      });
-
-      if (res.ok) {
-        await fetchTeam(); // ATUALIZA A LISTA NA HORA
-        setNewName("");
-        setNewEmail("");
-        setNewPosition("");
-        alert("Membro cadastrado com sucesso!");
-      } else {
-        const errorData = await res.json();
-        alert(errorData.error || "Erro ao cadastrar");
-      }
-    } catch {
-      alert("Erro de conexão com o servidor");
+      setTeam(data);
+    } catch (error) {
+      console.error("Erro ao carregar equipe:", error);
     }
   };
 
-  // 4. Função para deletar (Opcional, mas bom ter)
-  const handleDelete = async (id: string) => {
-    if (!confirm("Deseja realmente excluir este membro?")) return;
+  useEffect(() => {
+    fetchTeam();
+  }, []);
+
+  const resetForm = () => {
+    setName("");
+    setEmail("");
+    setPosition("");
+    setRole("COLABORADOR");
+    setWorkload("8.0");
+    setStartTime("08:00");
+    setLunchDuration("60");
+    setEditingId(null);
+  };
+
+  const handleEditClick = (member: Employee) => {
+    setEditingId(member.id);
+    setName(member.name);
+    setEmail(member.email);
+    setPosition(member.position || "");
+    setRole(member.role);
+    setWorkload(member.workload.toString());
+    setStartTime(member.startTime);
+    setLunchDuration(member.lunchDuration.toString());
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name || !email) {
+      alert("Preencha pelo menos Nome e E-mail.");
+      return;
+    }
+
+    const payload = { 
+      name, 
+      email, 
+      position, 
+      role, 
+      workload: parseFloat(workload),
+      startTime,
+      lunchDuration: parseInt(lunchDuration)
+    };
+    const method = editingId ? "PATCH" : "POST";
+    const url = editingId ? `${API_URL}/employees/${editingId}` : `${API_URL}/employees`;
+
     try {
-      const res = await fetch(`http://localhost:3333/employees/${id}`, { method: 'DELETE' });
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        resetForm();
+        fetchTeam();
+      } else {
+        const errorData = await res.json();
+        alert(errorData.error || "Erro ao processar solicitação.");
+      }
+    } catch (error) {
+      console.error("Erro na requisição:", error);
+      alert("Erro ao conectar com o servidor.");
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm("Tem certeza que deseja remover este membro?")) return;
+    try {
+      const res = await fetch(`${API_URL}/employees/${id}`, { method: "DELETE" });
       if (res.ok) fetchTeam();
-    } catch {
-      alert("Erro ao deletar");
+      else alert("Erro ao deletar.");
+    } catch (error) {
+      console.error("Erro na requisição:", error);
     }
   };
 
   return (
-    <div className="p-4 space-y-8 animate-in fade-in duration-500">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* Formulário de Cadastro */}
-        <div className="bg-white p-8 rounded-[32px] shadow-sm border border-slate-200 h-fit">
-          <h3 className="text-xl font-black text-slate-800 mb-6 flex items-center gap-2">
-            <UserPlus className="text-red-600" size={24} /> Novo Cadastro
-          </h3>
-          <form onSubmit={handleCreate} className="space-y-4">
-            <input
-              type="text"
-              placeholder="Nome Completo"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-red-500 font-medium"
-              required
-            />
-            <input
-              type="email"
-              placeholder="E-mail"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-red-500 font-medium"
-              required
-            />
-            <input
-              type="text"
-              placeholder="Cargo (Ex: Vendedor)"
-              value={newPosition}
-              onChange={(e) => setNewPosition(e.target.value)}
-              className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:border-red-500 font-medium"
-            />
-            <select
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value)}
-              className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none font-bold text-slate-700"
+    <div className="flex flex-col gap-8 w-full text-slate-200 relative">
+      <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-[#03DAC6]/5 rounded-full blur-[120px] pointer-events-none -z-10" />
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+        {/* FORMULÁRIO (CADASTRO/EDIÇÃO) */}
+        <div className="xl:col-span-1 bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2rem] p-8 shadow-xl h-fit sticky top-8">
+          <div className="flex items-center justify-between mb-8">
+            <div className="flex items-center gap-3">
+              <div className={`p-2.5 rounded-xl border shadow-[0_0_15px_rgba(3,218,198,0.1)] ${editingId ? 'bg-amber-500/10 border-amber-500/20' : 'bg-[#03DAC6]/10 border-[#03DAC6]/20'}`}>
+                {editingId ? <Edit2 className="w-6 h-6 text-amber-400" /> : <UserPlus className="w-6 h-6 text-[#03DAC6]" />}
+              </div>
+              <h2 className="text-xl font-bold text-white">
+                {editingId ? "Editar Membro" : "Novo Cadastro"}
+              </h2>
+            </div>
+            {editingId && (
+              <button onClick={resetForm} className="text-slate-500 hover:text-white transition-colors">
+                <X size={20} />
+              </button>
+            )}
+          </div>
+
+          <form className="space-y-5" onSubmit={handleSubmit}>
+            <div>
+              <label className="block text-xs font-bold text-slate-400 tracking-wider mb-2 ml-1">NOME COMPLETO</label>
+              <div className="relative">
+                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex: João da Silva"
+                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-11 pr-4 py-3.5 text-slate-200 focus:border-[#03DAC6] focus:ring-1 focus:ring-[#03DAC6] outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-400 tracking-wider mb-2 ml-1">E-MAIL</label>
+              <div className="relative">
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="joao@empresa.com"
+                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-11 pr-4 py-3.5 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-400 tracking-wider mb-2 ml-1">CARGO</label>
+              <div className="relative">
+                <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+                <input
+                  type="text"
+                  value={position}
+                  onChange={(e) => setPosition(e.target.value)}
+                  placeholder="Ex: Vendedor"
+                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-11 pr-4 py-3.5 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-400 tracking-wider mb-2 ml-1">NÍVEL DE ACESSO</label>
+              <div className="relative">
+                <Shield className={`absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 ${role === "GESTOR" ? "text-indigo-400" : "text-[#03DAC6]"}`} />
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-11 pr-10 py-3.5 text-slate-200 appearance-none focus:border-[#03DAC6] outline-none cursor-pointer"
+                >
+                  <option value="COLABORADOR" className="bg-slate-800">Colaborador</option>
+                  <option value="GESTOR" className="bg-slate-800">Gestor</option>
+                </select>
+                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 tracking-wider mb-2 ml-1">CARGA HORÁRIA (H)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={workload}
+                  onChange={(e) => setWorkload(e.target.value)}
+                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-slate-500 tracking-wider mb-2 ml-1">INÍCIO (HH:MM)</label>
+                <input
+                  type="text"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  placeholder="08:00"
+                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-black text-slate-500 tracking-wider mb-2 ml-1">DURAÇÃO ALMOÇO (MIN)</label>
+              <input
+                type="number"
+                value={lunchDuration}
+                onChange={(e) => setLunchDuration(e.target.value)}
+                className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className={`w-full mt-4 py-4 font-bold rounded-xl tracking-wide transition-all flex items-center justify-center gap-2 shadow-lg ${
+                editingId 
+                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-900 shadow-amber-500/10' 
+                  : 'bg-[#03DAC6] hover:bg-[#02b3a3] text-slate-900 shadow-[#03DAC6]/10'
+              }`}
             >
-              <option value="COLABORADOR">Colaborador</option>
-              <option value="GESTOR">Gestor</option>
-              <option value="ADMIN">Administrador</option>
-            </select>
-            <button type="submit" className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl hover:bg-red-600 transition-all shadow-lg shadow-slate-200">
-              Salvar Membro
+              {editingId ? <Edit2 className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
+              {editingId ? "ATUALIZAR MEMBRO" : "SALVAR MEMBRO"}
             </button>
           </form>
         </div>
 
-        {/* Lista de Equipe Ativa */}
-        <div className="lg:col-span-2 bg-white rounded-[32px] shadow-sm border border-slate-200 overflow-hidden">
-          <div className="p-6 border-b border-slate-100 flex items-center gap-2 font-bold text-slate-400">
-            <Users size={20} /> Equipe Ativa ({employees.length})
+        {/* LISTA DE EQUIPE */}
+        <div className="xl:col-span-2 bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2rem] p-8 shadow-xl">
+          <div className="flex items-center justify-between mb-8 pb-6 border-b border-slate-700/50">
+            <div className="flex items-center gap-3">
+              <Users className="w-6 h-6 text-indigo-400" />
+              <h2 className="text-xl font-bold text-white">Equipe Ativa</h2>
+            </div>
+            <span className="px-4 py-1.5 bg-slate-900 border border-slate-700 rounded-full text-sm font-bold text-slate-300">
+              {team.length} membros
+            </span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <tbody className="divide-y divide-slate-50">
-                {employees.length === 0 ? (
-                  <tr>
-                    <td className="p-10 text-center text-slate-400 font-medium">Nenhum membro cadastrado no banco de dados.</td>
-                  </tr>
-                ) : (
-                  employees.map((emp) => (
-                    <tr key={emp.id} className="hover:bg-slate-50 transition-colors group">
-                      <td className="p-6">
-                        <div className="font-bold text-slate-700">{emp.name}</div>
-                        <div className="text-xs text-slate-400">{emp.email} • <span className="italic">{emp.position}</span></div>
-                      </td>
-                      <td className="p-6">
-                        <div className={`flex items-center gap-1 text-[10px] font-black px-3 py-1 rounded-full w-fit uppercase border ${
-                          emp.role === 'ADMIN' ? 'text-red-600 bg-red-50 border-red-100' :
-                          emp.role === 'GESTOR' ? 'text-purple-600 bg-purple-50 border-purple-100' :
-                          'text-green-600 bg-green-50 border-green-100'
-                        }`}>
-                          <ShieldCheck size={12} /> {emp.role}
-                        </div>
-                      </td>
-                      <td className="p-6 text-right space-x-2">
-                        <button 
-                          title="Cadastrar Biometria"
-                          onClick={() => window.location.href = `/admin/biometria?id=${emp.id}`}
-                          className="p-2 text-slate-300 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"
-                        >
-                          <Camera size={20} />
-                        </button>
-                        <button 
-                          title="Excluir"
-                          onClick={() => handleDelete(emp.id)}
-                          className="p-2 text-slate-300 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
-                        >
-                          <Trash2 size={20} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+
+          <div className="space-y-3">
+            {team.map((member) => (
+              <div key={member.id} className="flex flex-col md:flex-row md:items-center justify-between p-5 bg-slate-900/30 border border-slate-700/50 rounded-2xl hover:bg-slate-700/20 hover:border-slate-600 transition-all group">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-lg font-black text-slate-300 shadow-inner group-hover:border-[#03DAC6]/50 transition-colors">
+                    {member.name.charAt(0)}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-white text-lg leading-tight">{member.name}</h3>
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-sm text-slate-400 font-medium">{member.email}</p>
+                      {member.position && (
+                        <><span className="text-slate-600">•</span><p className="text-sm text-slate-400 italic">{member.position}</p></>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-6 mt-4 md:mt-0 ml-16 md:ml-0">
+                  <span className={`px-3 py-1 text-[10px] font-black tracking-widest rounded-lg border ${member.role === "GESTOR" ? "bg-indigo-500/10 text-indigo-400 border-indigo-500/30" : "bg-[#03DAC6]/10 text-[#03DAC6] border-[#03DAC6]/30"}`}>
+                    {member.role}
+                  </span>
+
+                  <div className="flex items-center gap-2 border-l border-slate-700 pl-6">
+                    <button onClick={() => handleEditClick(member)} className="p-2 text-slate-500 hover:text-amber-400 hover:bg-amber-400/10 rounded-lg transition-all" title="Editar">
+                      <Edit2 className="w-5 h-5" />
+                    </button>
+                    <button className={`p-2 rounded-lg transition-all ${member.faceDescriptor ? "text-[#03DAC6] bg-[#03DAC6]/10" : "text-slate-500"}`} title="Biometria">
+                      <ScanFace className="w-5 h-5" />
+                    </button>
+                    <button onClick={() => handleDelete(member.id)} className="p-2 text-slate-500 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-all" title="Remover">
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

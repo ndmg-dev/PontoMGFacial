@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Camera, Clock, CheckCircle, AlertCircle, ScanFace, ShieldCheck } from "lucide-react";
+import { API_URL } from "../../config";
 
 export default function PunchClock() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -23,7 +24,7 @@ export default function PunchClock() {
     setStatus("scanning");
     setTimeout(async () => {
       try {
-        const res = await fetch("http://localhost:3333/api/punch", {
+        const res = await fetch(`${API_URL}/api/punch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ employeeId: 1, recordType: "ENTRADA", ipAddress: "127.0.0.1" })
@@ -87,7 +88,7 @@ export default function PunchClock() {
       </button>
 
       <div className="mt-8 flex items-center gap-2 text-slate-600 font-bold text-xs uppercase">
-        <Clock size={14} /> Registro oficial PontoMG • {time.toLocaleDateString()}
+        <Clock size={14} /> Registro oficial LookIn • {time.toLocaleDateString()}
       </div>
     </div>
   );

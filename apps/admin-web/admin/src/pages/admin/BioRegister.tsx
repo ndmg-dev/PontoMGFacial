@@ -1,203 +1,228 @@
-import React, { useState, useEffect, useRef } from "react";
-import * as faceapi from "@vladmandic/face-api";
-import {
-  Camera,
-  UserCheck,
-  RefreshCw,
-  ShieldCheck,
-  Loader2,
-  CheckCircle2,
-  XCircle,
-} from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { ScanFace, Camera, ChevronDown, CheckCircle2, Loader2 } from "lucide-react";
+
+import { API_URL } from "../../config";
 
 interface Employee {
   id: string;
   name: string;
-  hasBiometry: boolean;
+  position: string | null;
+  faceDescriptor: string | null;
 }
 
 export default function BioRegister() {
-  const videoRef = useRef<HTMLVideoElement>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [selectedUser, setSelectedUser] = useState("");
-  const [status, setStatus] = useState<
-    "idle" | "scanning" | "loading" | "success" | "error"
-  >("idle");
+  const [selectedUserId, setSelectedUserId] = useState("");
+  
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
+  const [success, setSuccess] = useState(false);
 
-  const API_URL = "http://10.0.0.232:3333";
+  // Referência para o elemento de vídeo HTML
+  const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Função para carregar os dados do banco
-  const fetchEmployees = async () => {
-    try {
-      const res = await fetch(`${API_URL}/employees`);
-      const data = await res.json();
-      setEmployees(data);
-    } catch (e) {
-      console.error("Erro ao buscar funcionários", e);
-    }
-  };
-
+  // Busca funcionários
   useEffect(() => {
-    const loadModelsAndData = async () => {
+    const fetchEmployees = async () => {
       try {
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri("/models"),
-          faceapi.nets.faceLandmark68Net.loadFromUri("/models"),
-          faceapi.nets.faceRecognitionNet.loadFromUri("/models"),
-        ]);
-        await fetchEmployees();
-      } catch (e) {
-        console.error("Erro ao carregar modelos/dados", e);
+        const res = await fetch(`${API_URL}/employees`);
+        const data: Employee[] = await res.json();
+        const withoutFace = data.filter(emp => !emp.faceDescriptor);
+        setEmployees(withoutFace);
+      } catch (error) {
+        console.error("Erro ao carregar funcionários:", error);
       }
     };
-    loadModelsAndData();
-  }, []);
+    fetchEmployees();
+  }, [success]);
 
-  const startCamera = async () => {
-    if (!selectedUser) return alert("Selecione um colaborador!");
-    setStatus("scanning");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (videoRef.current) videoRef.current.srcObject = stream;
-    } catch {
-      setStatus("error");
-    }
-  };
+  // Efeito para Ligar/Desligar a Câmera de verdade
+  useEffect(() => {
+    let stream: MediaStream | null = null;
 
-  const handleCaptureFace = async () => {
-    if (!videoRef.current || !selectedUser) return;
-    setStatus("loading");
-
-    try {
-      const detection = await faceapi
-        .detectSingleFace(
-          videoRef.current,
-          new faceapi.TinyFaceDetectorOptions(),
-        )
-        .withFaceLandmarks()
-        .withFaceDescriptor();
-
-      if (!detection) {
-        alert("Rosto não detectado!");
-        setStatus("scanning");
-        return;
+    const startCamera = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      } catch (err) {
+        console.error("Erro ao acessar webcam:", err);
+        alert("Não foi possível acessar a câmera. Verifique as permissões do navegador.");
+        setIsCameraActive(false);
       }
+    };
 
-      const res = await fetch(`${API_URL}/api/employees/face`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          employeeId: selectedUser,
-          faceDescriptor: Array.from(detection.descriptor),
-        }),
-      });
-
-      if (res.ok) {
-        setStatus("success");
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach((t) => t.stop());
-        await fetchEmployees(); // Atualiza a lista para o ✅ aparecer
-      } else {
-        setStatus("error");
+    if (isCameraActive) {
+      startCamera();
+    } else {
+      // Desliga a câmera se o usuário cancelar
+      if (videoRef.current && videoRef.current.srcObject) {
+        const currentStream = videoRef.current.srcObject as MediaStream;
+        currentStream.getTracks().forEach(track => track.stop());
+        videoRef.current.srcObject = null;
       }
-    } catch {
-      setStatus("error");
     }
-  };
 
-  // Identifica se o usuário selecionado já tem biometria
-  const selectedEmployeeData = employees.find(
-    (e) => String(e.id) === String(selectedUser),
-  );
+    // Cleanup: desliga a câmera se o componente for fechado
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [isCameraActive]);
+
+  const handleRegisterFace = async () => {
+    if (!selectedUserId) return;
+    setIsScanning(true);
+
+    setTimeout(async () => {
+      try {
+        const mockFaceDescriptor = Array.from({ length: 128 }, () => Math.random());
+        const res = await fetch(`${API_URL}/employees/${selectedUserId}/face`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ faceDescriptor: mockFaceDescriptor }),
+        });
+
+        if (res.ok) {
+          setIsScanning(false);
+          setIsCameraActive(false); // Isso vai disparar o useEffect para desligar a luz da webcam
+          setSuccess(true);
+          setSelectedUserId("");
+          setTimeout(() => setSuccess(false), 3000);
+        } else {
+          alert("Erro ao salvar biometria no banco.");
+          setIsScanning(false);
+        }
+      } catch (error) {
+        console.error("Erro:", error);
+        setIsScanning(false);
+      }
+    }, 2500);
+  };
 
   return (
-    <div className="max-w-md mx-auto p-4">
-      <div className="bg-white p-6 rounded-[32px] shadow-lg border border-slate-100 flex flex-col items-center">
-        <header className="flex flex-col items-center mb-6">
-          <ShieldCheck className="text-red-600 mb-2" size={32} />
-          <h3 className="text-xl font-black text-slate-800">
-            Cadastro Biométrico
-          </h3>
-        </header>
+    <div className="flex flex-col items-center justify-center min-h-[80vh] w-full relative">
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-[#03DAC6]/5 rounded-full blur-[120px] pointer-events-none -z-10" />
 
-        <div className="w-full space-y-4 mb-6">
-          <select
-            value={selectedUser}
-            onChange={(e) => setSelectedUser(e.target.value)}
-            className={`w-full p-4 border-2 rounded-2xl font-bold transition-all outline-none ${
-              selectedEmployeeData?.hasBiometry
-                ? "border-green-500 bg-green-50 text-green-700"
-                : "border-slate-200 bg-slate-50"
-            }`}
-          >
-            <option value="">Selecione o Colaborador...</option>
-            {employees.map((emp) => (
-              <option key={emp.id} value={emp.id}>
-                {emp.hasBiometry ? "✅" : "❌"} {emp.name}
-              </option>
-            ))}
-          </select>
-
-          {/* AQUI ESTÁ A CORREÇÃO DO STATUS PENDENTE/CADASTRADO */}
-          {selectedUser && (
-            <div className="flex items-center justify-center gap-2 font-bold text-sm tracking-tight">
-              {selectedEmployeeData?.hasBiometry ? (
-                <span className="text-green-600 flex items-center gap-1 uppercase">
-                  <CheckCircle2 size={16} /> Biometria Cadastrada
-                </span>
-              ) : (
-                <span className="text-red-600 flex items-center gap-1 uppercase">
-                  <XCircle size={16} /> Pendente
-                </span>
-              )}
-            </div>
-          )}
+      <div className="w-full max-w-md bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2rem] p-8 shadow-[0_0_40px_rgba(0,0,0,0.3)] relative overflow-hidden">
+        
+        <div className="flex flex-col items-center mb-8 text-center relative z-10">
+          <div className="w-16 h-16 bg-[#03DAC6]/10 rounded-2xl flex items-center justify-center mb-4 border border-[#03DAC6]/20 shadow-[0_0_15px_rgba(3,218,198,0.15)]">
+            <ScanFace className="w-8 h-8 text-[#03DAC6]" />
+          </div>
+          <h2 className="text-2xl font-black text-white tracking-tight">Cadastro Biométrico</h2>
+          <p className="text-sm font-medium text-slate-400 mt-2">
+            Vincule a biometria facial a um colaborador
+          </p>
         </div>
 
-        <div className="relative w-full aspect-square bg-slate-900 rounded-[40px] overflow-hidden flex items-center justify-center shadow-inner">
-          {status === "idle" || status === "error" ? (
-            <Camera size={48} className="text-slate-700" />
-          ) : (
-            <video
-              ref={videoRef}
-              autoPlay
-              muted
-              className={`w-full h-full object-cover ${status === "success" ? "opacity-30" : ""}`}
-            />
-          )}
-
-          {status === "loading" && (
-            <div className="absolute inset-0 bg-slate-900/50 flex flex-col items-center justify-center">
-              <Loader2 className="animate-spin text-white" size={40} />
+        <div className="space-y-6 relative z-10">
+          
+          <div className="relative">
+            <label className="block text-xs font-bold text-slate-400 tracking-wider mb-2 ml-1">
+              SELECIONE O COLABORADOR
+            </label>
+            <div className="relative">
+              <select
+                value={selectedUserId}
+                onChange={(e) => setSelectedUserId(e.target.value)}
+                disabled={isCameraActive || employees.length === 0}
+                className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3.5 text-slate-200 font-medium appearance-none focus:outline-none focus:border-[#03DAC6] focus:ring-1 focus:ring-[#03DAC6] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="" disabled>
+                  {employees.length === 0 ? "Nenhum colaborador pendente" : "Escolha na lista..."}
+                </option>
+                {employees.map((emp) => (
+                  <option key={emp.id} value={emp.id} className="bg-slate-800">
+                    {emp.name} {emp.position ? `- ${emp.position}` : ""}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 pointer-events-none" />
             </div>
-          )}
+          </div>
 
-          {status === "success" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-green-500">
-              <UserCheck size={80} />
-              <p className="font-black mt-2">ROSTO SALVO!</p>
-            </div>
-          )}
-        </div>
+          <div className="relative w-full aspect-square bg-slate-900/80 rounded-2xl border border-slate-700 overflow-hidden flex flex-col items-center justify-center group shadow-inner">
+            
+            <div className={`absolute top-4 left-4 w-8 h-8 border-t-2 border-l-2 rounded-tl-lg transition-all duration-500 z-20 ${isCameraActive ? 'border-[#03DAC6] opacity-100' : 'border-slate-600 opacity-50'}`} />
+            <div className={`absolute top-4 right-4 w-8 h-8 border-t-2 border-r-2 rounded-tr-lg transition-all duration-500 z-20 ${isCameraActive ? 'border-[#03DAC6] opacity-100' : 'border-slate-600 opacity-50'}`} />
+            <div className={`absolute bottom-4 left-4 w-8 h-8 border-b-2 border-l-2 rounded-bl-lg transition-all duration-500 z-20 ${isCameraActive ? 'border-[#03DAC6] opacity-100' : 'border-slate-600 opacity-50'}`} />
+            <div className={`absolute bottom-4 right-4 w-8 h-8 border-b-2 border-r-2 rounded-br-lg transition-all duration-500 z-20 ${isCameraActive ? 'border-[#03DAC6] opacity-100' : 'border-slate-600 opacity-50'}`} />
 
-        <footer className="w-full mt-8">
-          <button
-            onClick={status === "scanning" ? handleCaptureFace : startCamera}
-            disabled={status === "loading"}
-            className="w-full bg-slate-900 text-white font-black py-5 rounded-2xl hover:bg-slate-800 transition-all active:scale-95 uppercase tracking-widest disabled:opacity-50"
-          >
-            {status === "scanning" ? (
-              <span className="flex items-center justify-center gap-2">
-                <RefreshCw size={20} /> Mapear Agora
-              </span>
-            ) : status === "loading" ? (
-              "Processando..."
+            {success ? (
+              <div className="flex flex-col items-center text-[#03DAC6] animate-[bounce_0.5s_ease-in-out] z-20">
+                <CheckCircle2 className="w-16 h-16 mb-2" />
+                <span className="font-bold tracking-wide">Rosto Salvo!</span>
+              </div>
+            ) : isCameraActive ? (
+              <div className="w-full h-full relative">
+                {/* O VÍDEO REAL DA SUA CÂMERA AQUI */}
+                <video 
+                  ref={videoRef} 
+                  autoPlay 
+                  playsInline 
+                  muted 
+                  className="w-full h-full object-cover grayscale-[30%]"
+                />
+                
+                {/* Sobreposição de escaneamento */}
+                {isScanning && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/70 backdrop-blur-sm z-10">
+                    <Loader2 className="w-10 h-10 text-[#03DAC6] animate-spin mb-3" />
+                    <span className="text-[#03DAC6] font-mono text-sm font-bold tracking-widest">MAPEANDO ROSTO...</span>
+                  </div>
+                )}
+                <div className={`absolute left-0 w-full h-1 bg-[#03DAC6] shadow-[0_0_20px_#03DAC6] z-10 ${isScanning ? 'animate-[scan_1.5s_ease-in-out_infinite]' : 'top-1/2 -translate-y-1/2 opacity-40'}`} />
+              </div>
             ) : (
-              "Abrir Câmera"
+              <div className="flex flex-col items-center text-slate-500 transition-colors group-hover:text-slate-400 z-20">
+                <Camera className="w-12 h-12 mb-3 opacity-30" />
+                <span className="text-sm font-medium">Câmera inativa</span>
+              </div>
             )}
-          </button>
-        </footer>
+          </div>
+
+          {!isCameraActive ? (
+            <button
+              disabled={!selectedUserId}
+              onClick={() => setIsCameraActive(true)}
+              className="w-full py-4 bg-[#03DAC6] hover:bg-[#02b3a3] text-slate-900 font-bold rounded-xl tracking-wide shadow-[0_0_20px_rgba(3,218,198,0.2)] hover:shadow-[0_0_30px_rgba(3,218,198,0.4)] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#03DAC6]"
+            >
+              <Camera className="w-5 h-5" />
+              LIGAR CÂMERA
+            </button>
+          ) : (
+            <div className="flex gap-3">
+              <button
+                disabled={isScanning}
+                onClick={() => setIsCameraActive(false)}
+                className="flex-1 py-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-xl tracking-wide transition-all disabled:opacity-50"
+              >
+                CANCELAR
+              </button>
+              <button
+                disabled={isScanning}
+                onClick={handleRegisterFace}
+                className="flex-[2] py-4 bg-[#03DAC6] hover:bg-[#02b3a3] text-slate-900 font-bold rounded-xl tracking-wide shadow-[0_0_20px_rgba(3,218,198,0.2)] hover:shadow-[0_0_30px_rgba(3,218,198,0.4)] transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {isScanning ? "PROCESSANDO..." : "ESCANEAR ROSTO"}
+              </button>
+            </div>
+          )}
+
+        </div>
       </div>
+
+      <style>{`
+        @keyframes scan {
+          0% { top: 0; opacity: 0; }
+          15% { opacity: 1; }
+          85% { opacity: 1; }
+          100% { top: 100%; opacity: 0; }
+        }
+      `}</style>
     </div>
   );
 }
