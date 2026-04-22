@@ -1,14 +1,12 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import basicSsl from '@vitejs/plugin-basic-ssl'
 
 export default defineConfig({
   plugins: [
-    react(),
-    basicSsl() // Adiciona o certificado HTTPS falso
+    react()
   ],
   server: {
-    host: true, // Permite acesso pela rede local (Wi-Fi)
+    host: true,
     port: 5173,
   }
 })

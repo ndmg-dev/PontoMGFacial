@@ -85,7 +85,6 @@ export default function Login() {
 
               shape="pill"
               text="continue_with"
-              locale="pt-BR"
             />
           </div>
 
