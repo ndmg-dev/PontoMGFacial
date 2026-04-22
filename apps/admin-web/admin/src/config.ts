@@ -1,7 +1,7 @@
 // Configuração central da API
-// Para desenvolvimento local: http://localhost:3333
-// Para produção (rede local): http://10.0.0.232:3333
-export const API_URL = "http://localhost:3333";
+// Em produção, o Coolify injeta a VITE_API_URL. Localmente usa localhost.
+export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3333";
+
 
 // Chave usada para persistir os dados do admin no localStorage
 const ADMIN_KEY = "lookin_admin";
