@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import * as faceapi from "face-api.js";
-import { CheckCircle, Camera, X, ScanFace, MapPin } from "lucide-react";
+import { CheckCircle, Camera, X, ScanFace } from "lucide-react";
 import { PontoTheme } from "./theme";
 import { useSecurity } from "./hooks/useSecurity";
 
