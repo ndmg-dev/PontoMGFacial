@@ -102,8 +102,8 @@ export default function Kiosk() {
   useEffect(() => {
     const checkConnectivity = async () => {
       try {
-        // Tenta pingar a própria API para garantir que o link está ativo
-        const response = await fetch(`${API_URL}/api/debug`, { method: "HEAD", cache: "no-store" });
+        // Tenta pingar a própria API (usando o link direto que você configurou)
+        const response = await fetch(`${API_URL}/debug`, { method: "HEAD", cache: "no-store" });
         if (response.ok || response.status < 500) {
           setIsOnline(true);
           syncOfflinePunches();
