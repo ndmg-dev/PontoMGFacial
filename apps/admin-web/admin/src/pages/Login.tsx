@@ -15,7 +15,8 @@ export default function Login() {
     
     try {
       localStorage.clear();
-      const res = await fetch(`${API_URL}/api/auth/google`, {
+      const loginPath = API_URL.endsWith('/api') ? '/auth/google' : '/api/auth/google';
+      const res = await fetch(`${API_URL}${loginPath}`, {
 
         method: "POST",
         headers: { "Content-Type": "application/json" },
