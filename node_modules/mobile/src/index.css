@@ -1,4 +1,24 @@
 @import "tailwindcss";
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+
+@layer utilities {
+  @keyframes scan {
+    0%, 100% { top: 5%; }
+    50% { top: 95%; }
+  }
+  .animate-scan {
+    animation: scan 3s ease-in-out infinite;
+  }
+}
+
+:root {
+  background-color: #0F172A;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}

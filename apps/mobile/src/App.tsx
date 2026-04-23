@@ -223,7 +223,11 @@ export default function App() {
             className="absolute inset-0 w-full h-full object-contain scale-x-[-1] z-10 pointer-events-none"
           />
           <div className="absolute inset-0 z-20 pointer-events-none flex items-center justify-center">
-             <div className="w-[85vw] max-w-[320px] aspect-[3/4] border-2 border-white/30 rounded-[4rem] shadow-[0_0_0_2000px_rgba(15,23,42,0.6)]" />
+             <div className="relative w-[85vw] max-w-[320px] aspect-[3/4] border-2 border-white/30 rounded-[4rem] shadow-[0_0_0_2000px_rgba(15,23,42,0.6)] overflow-hidden">
+                {/* LINHA DE SCANNER */}
+                <div className="absolute left-0 w-full h-[2px] bg-[#03DAC6] shadow-[0_0_15px_#03DAC6] animate-scan z-30" />
+                <div className="absolute left-0 w-full h-20 bg-gradient-to-b from-[#03DAC6]/20 to-transparent animate-scan z-20 -translate-y-full" />
+             </div>
              <div className="absolute top-1/4 w-full flex justify-center">
                 <div className="bg-black/60 backdrop-blur-md px-5 py-2 rounded-full border border-white/10 flex items-center gap-2">
                   <div className="w-2 h-2 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_10px_#03DAC6]" />

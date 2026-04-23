@@ -480,6 +480,35 @@ export default function Kiosk() {
                       transform: "scaleX(-1)",
                     }}
                   />
+                  {/* LINHA DE SCANNER (NOVO) */}
+                  {!isProcessing && (
+                    <>
+                      <div 
+                        className="animate-scan"
+                        style={{
+                          position: "absolute",
+                          left: 0,
+                          width: "100%",
+                          height: "2px",
+                          backgroundColor: "#03DAC6",
+                          boxShadow: "0 0 15px #03DAC6",
+                          zIndex: 30
+                        }} 
+                      />
+                      <div 
+                        className="animate-scan"
+                        style={{
+                          position: "absolute",
+                          left: 0,
+                          width: "100%",
+                          height: "120px",
+                          background: "linear-gradient(to bottom, rgba(3, 218, 198, 0.2), transparent)",
+                          zIndex: 20,
+                          transform: "translateY(-100%)"
+                        }} 
+                      />
+                    </>
+                  )}
                   {isProcessing && (
                     <div
                       style={{

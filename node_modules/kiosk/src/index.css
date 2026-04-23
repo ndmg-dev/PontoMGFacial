@@ -24,3 +24,11 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-primary);
 }
+
+@keyframes scan {
+  0%, 100% { top: 5%; }
+  50% { top: 95%; }
+}
+.animate-scan {
+  animation: scan 3s ease-in-out infinite;
+}
