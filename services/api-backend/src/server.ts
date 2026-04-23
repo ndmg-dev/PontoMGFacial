@@ -619,7 +619,7 @@ app.post('/api/employees', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
 
-  const { name, email, position, role, workload, startTime, lunchDuration, actorName } = req.body;
+  const { name, email, position, role, workload, startTime, lunchDuration, phone, actorName } = req.body;
   try {
     const existing = await prisma.employee.findUnique({ where: { email } });
     if (existing) return res.status(400).json({ error: "E-mail já cadastrado no sistema." });
@@ -633,7 +633,8 @@ app.post('/api/employees', authMiddleware, async (req: any, res) => {
         role: role || 'COLABORADOR',
         workload: workload ? parseFloat(String(workload)) : 8.0,
         startTime: startTime || "08:00",
-        lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : 60
+        lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : 60,
+        phone: phone || ""
       }
     });
 
@@ -649,7 +650,7 @@ app.post('/api/employees', authMiddleware, async (req: any, res) => {
 
 app.patch('/api/employees/:id', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { name, email, position, role, workload, startTime, lunchDuration, actorName } = req.body;
+  const { name, email, position, role, workload, startTime, lunchDuration, phone, actorName } = req.body;
   try {
     const employee = await prisma.employee.update({
       where: { id: req.params.id, companyId },
@@ -660,7 +661,8 @@ app.patch('/api/employees/:id', authMiddleware, async (req: any, res) => {
         role,
         workload: workload ? parseFloat(String(workload)) : undefined,
         startTime: startTime || undefined,
-        lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : undefined
+        lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : undefined,
+        phone: phone
       }
     });
     res.json(employee);
