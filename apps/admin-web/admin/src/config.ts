@@ -60,7 +60,12 @@ export async function fetchApi(path: string, options: RequestInit = {}) {
     Object.assign(headers, options.headers);
   }
 
-  const response = await fetch(`${API_URL}${path}`, {
+  // Ajusta o path para evitar duplicidade caso a API_URL já termine com /api
+  const cleanPath = (API_URL.endsWith('/api') && path.startsWith('/api')) 
+    ? path.replace('/api', '') 
+    : path;
+
+  const response = await fetch(`${API_URL}${cleanPath}`, {
     ...options,
     headers,
   });
