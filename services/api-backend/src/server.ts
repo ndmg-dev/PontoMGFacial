@@ -134,7 +134,7 @@ async function sendPunchVoucher(companyId: string, employee: any, log: any) {
   const timeStr = new Date(log.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   // 1. Enviar WhatsApp
-  const wsMessage = `Olá *${employee.name}*!\n\nSeu registro de *${log.recordType}* foi realizado com sucesso.\n\n📅 Data: ${dateStr}\n⏰ Hora: ${timeStr}\n\n_Este é um comprovante digital gerado pelo sistema PontoMG._`;
+  const wsMessage = `Olá *${employee.name}*!\n\nSeu registro de *${log.recordType}* foi realizado com sucesso.\n\n📅 Data: ${dateStr}\n⏰ Hora: ${timeStr}\n\n_Este é um comprovante digital gerado pelo sistema LookIn._`;
   if (employee.phone) {
     sendWhatsApp(companyId, employee.phone, wsMessage);
   }
@@ -156,7 +156,7 @@ async function sendPunchVoucher(companyId: string, employee: any, log: any) {
         <p style="font-size: 12px; color: #999;">ID do Registro: ${log.id}</p>
       </div>
       <div style="background: #f1f1f1; padding: 20px; text-align: center; font-size: 11px; color: #666;">
-        © 2026 PontoMG - Sistema de Gestão de Ponto Digital
+        © 2026 LookIn - Sistema de Gestão de Ponto Digital
       </div>
     </div>
   `;
