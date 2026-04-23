@@ -99,29 +99,41 @@ export default function Kiosk() {
   }, [API_URL]);
 
   useEffect(() => {
+    const checkConnectivity = async () => {
+      try {
+        // Tenta pingar a própria API para garantir que o link está ativo
+        const response = await fetch(`${API_URL}/api/debug`, { method: "HEAD", cache: "no-store" });
+        if (response.ok || response.status < 500) {
+          setIsOnline(true);
+          syncOfflinePunches();
+        } else {
+          setIsOnline(false);
+        }
+      } catch (err) {
+        setIsOnline(false);
+      }
+    };
+
     const handleOnline = () => {
-      setIsOnline(true);
-      syncOfflinePunches();
+      checkConnectivity();
     };
     const handleOffline = () => setIsOnline(false);
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
 
-    // Tenta sincronizar periodicamente (1 min) se estiver online
-    const syncInterval = setInterval(() => {
-      if (navigator.onLine) syncOfflinePunches();
-    }, 60000);
+    // Checagem periódica (30s) para garantir sincronia real
+    const interval = setInterval(checkConnectivity, 30000);
 
-    // Tenta na montagem se estiver online
-    if (navigator.onLine) syncOfflinePunches();
+    // Checagem inicial
+    checkConnectivity();
 
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
-      clearInterval(syncInterval);
+      clearInterval(interval);
     };
-  }, [syncOfflinePunches]);
+  }, [API_URL, syncOfflinePunches]);
 
   const startCamera = async () => {
     setErrorMessage(null);
