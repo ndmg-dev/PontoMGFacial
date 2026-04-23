@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { ScanFace, Camera, ChevronDown, CheckCircle2, Loader2 } from "lucide-react";
+import * as faceapi from "face-api.js";
 
-import { API_URL } from "../../config";
+import { API_URL, fetchApi } from "../../config";
 
 interface Employee {
   id: string;
@@ -14,6 +15,7 @@ export default function BioRegister() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedUserId, setSelectedUserId] = useState("");
   
+  const [modelsLoaded, setModelsLoaded] = useState(false);
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -21,11 +23,29 @@ export default function BioRegister() {
   // Referência para o elemento de vídeo HTML
   const videoRef = useRef<HTMLVideoElement>(null);
 
+  // Carrega modelos do face-api
+  useEffect(() => {
+    const loadModels = async () => {
+      try {
+        const MODEL_URL = "/models";
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        ]);
+        setModelsLoaded(true);
+      } catch (err) {
+        console.error("Erro ao carregar modelos:", err);
+      }
+    };
+    loadModels();
+  }, []);
+
   // Busca funcionários
   useEffect(() => {
     const fetchEmployees = async () => {
       try {
-        const res = await fetch(`${API_URL}/employees`);
+        const res = await fetchApi("/employees");
         const data: Employee[] = await res.json();
         const withoutFace = data.filter(emp => !emp.faceDescriptor);
         setEmployees(withoutFace);
@@ -36,7 +56,7 @@ export default function BioRegister() {
     fetchEmployees();
   }, [success]);
 
-  // Efeito para Ligar/Desligar a Câmera de verdade
+  // Efeito para Ligar/Desligar a Câmera
   useEffect(() => {
     let stream: MediaStream | null = null;
 
@@ -48,7 +68,7 @@ export default function BioRegister() {
         }
       } catch (err) {
         console.error("Erro ao acessar webcam:", err);
-        alert("Não foi possível acessar a câmera. Verifique as permissões do navegador.");
+        alert("Não foi possível acessar a câmera.");
         setIsCameraActive(false);
       }
     };
@@ -56,7 +76,6 @@ export default function BioRegister() {
     if (isCameraActive) {
       startCamera();
     } else {
-      // Desliga a câmera se o usuário cancelar
       if (videoRef.current && videoRef.current.srcObject) {
         const currentStream = videoRef.current.srcObject as MediaStream;
         currentStream.getTracks().forEach(track => track.stop());
@@ -64,7 +83,6 @@ export default function BioRegister() {
       }
     }
 
-    // Cleanup: desliga a câmera se o componente for fechado
     return () => {
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
@@ -73,33 +91,40 @@ export default function BioRegister() {
   }, [isCameraActive]);
 
   const handleRegisterFace = async () => {
-    if (!selectedUserId) return;
+    if (!selectedUserId || !videoRef.current) return;
     setIsScanning(true);
 
-    setTimeout(async () => {
-      try {
-        const mockFaceDescriptor = Array.from({ length: 128 }, () => Math.random());
-        const res = await fetch(`${API_URL}/employees/${selectedUserId}/face`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ faceDescriptor: mockFaceDescriptor }),
-        });
+    try {
+      const detection = await faceapi
+        .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptor();
 
-        if (res.ok) {
-          setIsScanning(false);
-          setIsCameraActive(false); // Isso vai disparar o useEffect para desligar a luz da webcam
-          setSuccess(true);
-          setSelectedUserId("");
-          setTimeout(() => setSuccess(false), 3000);
-        } else {
-          alert("Erro ao salvar biometria no banco.");
-          setIsScanning(false);
-        }
-      } catch (error) {
-        console.error("Erro:", error);
+      if (!detection) {
+        alert("Rosto não detectado. Posicione-se melhor e tente novamente.");
+        setIsScanning(false);
+        return;
+      }
+
+      const res = await fetchApi(`/employees/${selectedUserId}/face`, {
+        method: "PATCH",
+        body: JSON.stringify({ faceDescriptor: Array.from(detection.descriptor) }),
+      });
+
+      if (res.ok) {
+        setIsScanning(false);
+        setIsCameraActive(false);
+        setSuccess(true);
+        setSelectedUserId("");
+        setTimeout(() => setSuccess(false), 3000);
+      } else {
+        alert("Erro ao salvar biometria.");
         setIsScanning(false);
       }
-    }, 2500);
+    } catch (error) {
+      console.error("Erro no cadastro:", error);
+      setIsScanning(false);
+    }
   };
 
   return (
