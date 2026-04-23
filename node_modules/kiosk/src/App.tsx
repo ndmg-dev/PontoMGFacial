@@ -16,6 +16,7 @@ export default function Kiosk() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [currentTime, setCurrentTime] = useState(new Date());
 
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3333";
 
@@ -134,6 +135,14 @@ export default function Kiosk() {
       clearInterval(interval);
     };
   }, [API_URL, syncOfflinePunches]);
+
+  // Relógio vivo e contínuo
+  useEffect(() => {
+    const clockTimer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(clockTimer);
+  }, []);
 
   const startCamera = async () => {
     setErrorMessage(null);
@@ -348,7 +357,7 @@ export default function Kiosk() {
               MODO OFFLINE
             </span>
           )}
-          {new Date().toLocaleTimeString("pt-BR", {
+          {currentTime.toLocaleTimeString("pt-BR", {
             hour: "2-digit",
             minute: "2-digit",
           })}
@@ -552,7 +561,7 @@ export default function Kiosk() {
                 fontWeight: 900,
               }}
             >
-              {new Date().toLocaleTimeString("pt-BR", {
+              {currentTime.toLocaleTimeString("pt-BR", {
                 hour: "2-digit",
                 minute: "2-digit",
               })}
