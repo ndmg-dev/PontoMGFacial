@@ -801,7 +801,7 @@ app.post('/api/checkin', async (req: any, res) => {
     console.log(`🔍 Tentativa de reconhecimento: Menor distância encontrada = ${minDistanceFound.toFixed(4)} (Limite: ${THRESHOLD})`);
 
     if (!bestMatch || minDistanceFound > THRESHOLD) {
-      return res.status(404).json({ error: "Rosto não reconhecido" });
+      return res.status(404).json({ error: "Rosto não cadastrado" });
     }
 
     // Verifica registros do dia da batida
@@ -822,7 +822,7 @@ app.post('/api/checkin', async (req: any, res) => {
 
 
     if (logsToday.length >= 10) {
-      return res.status(403).json({ error: "Limite diário atingido." });
+      return res.status(403).json({ error: `${bestMatch.name}, você já bateu todos os pontos hoje!` });
     }
 
     const types = ['Entrada', 'Saída Almoço', 'Retorno', 'Saída'];

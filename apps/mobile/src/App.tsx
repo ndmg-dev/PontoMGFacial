@@ -143,7 +143,7 @@ export default function App() {
         setTimeout(() => setIdentifiedUser(null), 5000);
       } else {
         const errorData = await response.json();
-        setStatus(errorData.error || "Rosto não reconhecido");
+        setStatus(errorData.error || "Erro ao processar");
         setTimeout(() => setIsProcessing(false), 3000);
       }
     } catch {
