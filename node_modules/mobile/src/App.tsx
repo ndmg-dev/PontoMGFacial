@@ -14,6 +14,7 @@ export default function App() {
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [status, setStatus] = useState("Iniciando...");
   const [isProcessing, setIsProcessing] = useState(false);
+  const isLocked = useRef(false);
   const [identifiedUser, setIdentifiedUser] = useState<{
     name: string;
     email: string;
@@ -106,7 +107,8 @@ export default function App() {
 
   // 5. REGISTRO DE PONTO (Via Reconhecimento Facial)
   const handleRecognition = async (descriptor: Float32Array) => {
-    if (isProcessing || identifiedUser) return;
+    if (isProcessing || identifiedUser || isLocked.current) return;
+    isLocked.current = true;
 
     setIsProcessing(true);
     setStatus("Validando Biometria...");
@@ -140,15 +142,22 @@ export default function App() {
         });
 
         stopCamera();
-        setTimeout(() => setIdentifiedUser(null), 5000);
+        setTimeout(() => {
+          setIdentifiedUser(null);
+          isLocked.current = false;
+        }, 5000);
       } else {
         const errorData = await response.json();
         setStatus(errorData.error || "Erro ao processar");
-        setTimeout(() => setIsProcessing(false), 3000);
+        setTimeout(() => {
+          setIsProcessing(false);
+          isLocked.current = false;
+        }, 3000);
       }
     } catch {
       setStatus("Erro de conexão");
       setIsProcessing(false);
+      isLocked.current = false;
     }
   };
 

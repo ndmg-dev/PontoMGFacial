@@ -820,6 +820,15 @@ app.post('/api/checkin', async (req: any, res) => {
       orderBy: { timestamp: 'asc' }
     });
 
+    // TRAVA ANTI-DUPLICIDADE: Se houve uma batida nos últimos 2 minutos, ignora
+    if (logsToday.length > 0) {
+      const lastPunch = logsToday[logsToday.length - 1].timestamp;
+      const diffMs = Math.abs(punchTime.getTime() - lastPunch.getTime());
+      if (diffMs < 2 * 60 * 1000) {
+        return res.status(403).json({ error: "Aguarde 2 minutos entre as batidas." });
+      }
+    }
+
 
     if (logsToday.length >= 4) {
       return res.status(403).json({ error: `${bestMatch.name}, você já bateu todos os pontos hoje!` });
