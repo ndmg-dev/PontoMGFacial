@@ -603,6 +603,7 @@ app.get('/api/employees', authMiddleware, async (req: any, res) => {
       workload: e.workload ?? 8.0,
       startTime: e.startTime ?? "08:00",
       lunchDuration: e.lunchDuration ?? 60,
+      phone: e.phone || "",
       createdAt: e.createdAt,
       faceDescriptor: !!e.faceDescriptor
     }));
@@ -826,8 +827,8 @@ app.post('/api/checkin', async (req: any, res) => {
     if (logsToday.length > 0) {
       const lastPunch = logsToday[logsToday.length - 1].timestamp;
       const diffMs = Math.abs(punchTime.getTime() - lastPunch.getTime());
-      if (diffMs < 1 * 60 * 1000) {
-        return res.status(403).json({ error: "Aguarde 1 minuto entre as batidas." });
+      if (diffMs < 1 * 20 * 1000) {
+        return res.status(403).json({ error: "Aguarde 20 segundos entre as batidas." });
       }
     }
 
