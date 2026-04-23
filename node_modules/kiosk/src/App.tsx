@@ -136,12 +136,15 @@ export default function Kiosk() {
     };
   }, [API_URL, syncOfflinePunches]);
 
-  // Relógio vivo e contínuo
+  // Relógio vivo e de alta performance
   useEffect(() => {
-    const clockTimer = setInterval(() => {
+    let animationFrameId: number;
+    const updateTime = () => {
       setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(clockTimer);
+      animationFrameId = requestAnimationFrame(updateTime);
+    };
+    animationFrameId = requestAnimationFrame(updateTime);
+    return () => cancelAnimationFrame(animationFrameId);
   }, []);
 
   const startCamera = async () => {
@@ -268,36 +271,41 @@ export default function Kiosk() {
 
 
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | undefined;
+    let isMounted = true;
+    let timeoutId: ReturnType<typeof setTimeout>;
 
-    // SÓ RODA SE modelsLoaded == true
-    if (modelsLoaded && isCameraActive && !isProcessing && !identifiedUser) {
-      interval = setInterval(async () => {
-        if (
-          videoRef.current &&
-          !isLocked.current &&
-          videoRef.current.videoWidth > 0
-        ) {
+    const detectionLoop = async () => {
+      if (!isMounted) return;
+
+      if (modelsLoaded && isCameraActive && !isProcessing && !identifiedUser && !isLocked.current) {
+        if (videoRef.current && videoRef.current.videoWidth > 0) {
           try {
             const det = await faceapi
               .detectSingleFace(
                 videoRef.current,
-                new faceapi.TinyFaceDetectorOptions({ inputSize: 416 }),
+                new faceapi.TinyFaceDetectorOptions({ inputSize: 224 }), // Reduzido inputSize para ganhar MUITA performance
               )
               .withFaceLandmarks()
               .withFaceDescriptor();
 
             if (det) {
-              handleRecognition(det.descriptor);
+              await handleRecognition(det.descriptor);
             }
-          } catch {
-            console.warn("Frame ignorado, aguardando modelo...");
+          } catch (e) {
+            console.warn("Frame ignorado:", e);
           }
         }
-      }, 500);
-    }
+      }
+
+      // Dá um "respiro" de 600ms para o navegador atualizar o relógio e a UI
+      timeoutId = setTimeout(detectionLoop, 600);
+    };
+
+    detectionLoop();
+
     return () => {
-      if (interval) clearInterval(interval);
+      isMounted = false;
+      clearTimeout(timeoutId);
     };
   }, [
     isCameraActive,
