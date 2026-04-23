@@ -821,7 +821,7 @@ app.post('/api/checkin', async (req: any, res) => {
     });
 
 
-    if (logsToday.length >= 4) {
+    if (logsToday.length >= 10) {
       return res.status(403).json({ error: "Limite diário atingido." });
     }
 
