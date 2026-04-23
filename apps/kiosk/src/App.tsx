@@ -20,8 +20,12 @@ export default function Kiosk() {
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3333";
 
 
-  // Identificação do Tenant (Empresa)
-  const [companyId, setCompanyId] = useState<string | null>(localStorage.getItem("lookin_tenant_id"));
+  // Identificação do Tenant (Empresa) - Prioridade: 1. Env, 2. URL, 3. LocalStorage
+  const [companyId, setCompanyId] = useState<string | null>(
+    import.meta.env.VITE_COMPANY_ID || 
+    new URLSearchParams(window.location.search).get("companyId") || 
+    localStorage.getItem("lookin_tenant_id")
+  );
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
