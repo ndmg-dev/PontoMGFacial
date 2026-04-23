@@ -218,38 +218,39 @@ export default function App() {
             autoPlay
             muted
             playsInline
-            className="absolute inset-0 w-full h-full object-cover scale-x-[-1]"
+            className="absolute inset-0 w-full h-[100dvh] object-cover scale-x-[-1]"
           />
           <canvas
             ref={canvasRef}
-            className="absolute inset-0 w-full h-full object-cover scale-x-[-1] z-10 pointer-events-none"
+            className="absolute inset-0 w-full h-[100dvh] object-cover scale-x-[-1] z-10 pointer-events-none"
           />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[70vw] max-w-sm aspect-[3/4] border-2 border-white/20 rounded-[60px] z-20 pointer-events-none">
-            <div className="absolute top-4 w-full flex justify-center">
-              <div className="bg-black/60 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
-                <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-                <span className="text-[10px] text-white font-bold tracking-widest uppercase">
-                  {status}
-                </span>
-              </div>
-            </div>
+          <div className="absolute inset-0 z-20 pointer-events-none flex items-center justify-center">
+             <div className="w-[85vw] max-w-[320px] aspect-[3/4] border-2 border-white/30 rounded-[4rem] shadow-[0_0_0_2000px_rgba(15,23,42,0.6)]" />
+             <div className="absolute top-1/4 w-full flex justify-center">
+                <div className="bg-black/60 backdrop-blur-md px-5 py-2 rounded-full border border-white/10 flex items-center gap-2">
+                  <div className="w-2 h-2 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_10px_#03DAC6]" />
+                  <span className="text-[10px] text-white font-black tracking-widest uppercase">
+                    {status}
+                  </span>
+                </div>
+             </div>
           </div>
         </>
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#09090b]">
-          <ScanFace size={80} strokeWidth={1} className="text-white/5" />
+        <div className="absolute inset-0 flex items-center justify-center bg-[#0F172A]">
+          <ScanFace size={80} strokeWidth={1} className="text-[#03DAC6]/10" />
         </div>
       )}
 
       {/* HEADER */}
       <header className="absolute top-0 left-0 w-full p-6 z-30 bg-gradient-to-b from-black/80 to-transparent flex justify-between items-start">
         <div className="space-y-1">
-          <h1 className="text-xl font-black italic tracking-tighter uppercase text-white leading-none">
-            Mendonça
-            <span style={{ color: PontoTheme.colors.primary }}>Galvão</span>
+          <h1 className="text-3xl font-black italic tracking-tighter uppercase leading-none">
+            <span className="text-slate-200">Look</span>
+            <span style={{ color: PontoTheme.colors.primary }}>In</span>
           </h1>
-          <p className="text-[8px] font-bold text-slate-400 uppercase tracking-[0.4em] flex items-center gap-1">
-            <MapPin size={8} /> Biometria Mobile
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.3em] flex items-center gap-1">
+            ponto com biometria
           </p>
         </div>
         <div className="text-right">
@@ -264,16 +265,18 @@ export default function App() {
 
       {/* SUCCESS SCREEN */}
       {identifiedUser && (
-        <div className="absolute inset-0 z-50 bg-green-600 flex flex-col items-center justify-center p-8 text-center">
-          <CheckCircle size={80} className="text-white mb-6 animate-bounce" />
-          <p className="text-white/60 font-black uppercase tracking-[0.3em] text-[10px] mb-2">
+        <div className="absolute inset-0 z-50 bg-[#0F172A] flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-500">
+          <div className="w-24 h-24 bg-[#03DAC6]/10 rounded-3xl flex items-center justify-center mb-8 border border-[#03DAC6]/20 shadow-[0_0_50px_rgba(3,218,198,0.2)]">
+            <CheckCircle size={48} className="text-[#03DAC6] animate-bounce" />
+          </div>
+          <p className="text-[#03DAC6] font-black uppercase tracking-[0.4em] text-[12px] mb-4">
             Ponto Confirmado
           </p>
-          <h3 className="text-4xl font-black text-white tracking-tight mb-4">
+          <h3 className="text-4xl font-black text-white tracking-tight mb-8">
             {identifiedUser.name}
           </h3>
-          <div className="bg-black/20 backdrop-blur-lg rounded-[32px] p-6 px-10 shadow-2xl border border-white/10">
-            <p className="text-white font-black text-5xl tabular-nums">
+          <div className="bg-slate-900/50 backdrop-blur-2xl rounded-[40px] p-8 px-12 shadow-2xl border border-white/5">
+            <p className="text-white font-black text-6xl tabular-nums tracking-tighter">
               {currentTime.toLocaleTimeString([], {
                 hour: "2-digit",
                 minute: "2-digit",

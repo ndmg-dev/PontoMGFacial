@@ -13,9 +13,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons.svg'],
       manifest: {
-        name: 'PontoMG - Mobile',
-        short_name: 'Ponto Mobile',
-        description: 'Registro de Ponto Individual com Biometria Facial',
+        name: 'LookIn - Mobile',
+        short_name: 'LookIn',
+        description: 'Ponto com Biometria Facial',
         theme_color: '#0F172A',
         background_color: '#0F172A',
         display: 'fullscreen',
