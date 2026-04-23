@@ -821,7 +821,7 @@ app.post('/api/checkin', async (req: any, res) => {
     });
 
 
-    if (logsToday.length >= 10) {
+    if (logsToday.length >= 4) {
       return res.status(403).json({ error: `${bestMatch.name}, você já bateu todos os pontos hoje!` });
     }
 
