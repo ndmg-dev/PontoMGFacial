@@ -360,6 +360,7 @@ export default function Kiosk() {
           {currentTime.toLocaleTimeString("pt-BR", {
             hour: "2-digit",
             minute: "2-digit",
+            second: "2-digit",
           })}
         </div>
       </header>
@@ -564,6 +565,7 @@ export default function Kiosk() {
               {currentTime.toLocaleTimeString("pt-BR", {
                 hour: "2-digit",
                 minute: "2-digit",
+                second: "2-digit",
               })}
             </div>
           </div>
