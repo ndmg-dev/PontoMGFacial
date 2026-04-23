@@ -283,7 +283,7 @@ export default function Kiosk() {
             const det = await faceapi
               .detectSingleFace(
                 videoRef.current,
-                new faceapi.TinyFaceDetectorOptions({ inputSize: 224 }), // Reduzido inputSize para ganhar MUITA performance
+                new faceapi.TinyFaceDetectorOptions({ inputSize: 416 }), // Restaurado para 416 para precisão máxima
               )
               .withFaceLandmarks()
               .withFaceDescriptor();
