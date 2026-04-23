@@ -200,7 +200,7 @@ export default function Kiosk() {
       }
 
       try {
-        const response = await fetch(`${API_URL}/checkin`, {
+        const response = await fetch(`${API_URL}/api/checkin`, {
           method: "POST",
           headers: { 
             "Content-Type": "application/json",

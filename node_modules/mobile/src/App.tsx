@@ -115,7 +115,7 @@ export default function App() {
     const coords = await capturarLocalizacao();
 
     try {
-      const response = await fetch(`${API_URL}/checkin`, {
+      const response = await fetch(`${API_URL}/api/checkin`, {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
