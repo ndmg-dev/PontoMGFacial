@@ -62,8 +62,6 @@ export default function App() {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
-          width: { ideal: 720 },
-          height: { ideal: 1280 },
         },
       });
       if (videoRef.current) {
@@ -218,11 +216,11 @@ export default function App() {
             autoPlay
             muted
             playsInline
-            className="absolute inset-0 w-full h-[100dvh] object-cover scale-x-[-1]"
+            className="absolute inset-0 w-full h-full object-contain scale-x-[-1]"
           />
           <canvas
             ref={canvasRef}
-            className="absolute inset-0 w-full h-[100dvh] object-cover scale-x-[-1] z-10 pointer-events-none"
+            className="absolute inset-0 w-full h-full object-contain scale-x-[-1] z-10 pointer-events-none"
           />
           <div className="absolute inset-0 z-20 pointer-events-none flex items-center justify-center">
              <div className="w-[85vw] max-w-[320px] aspect-[3/4] border-2 border-white/30 rounded-[4rem] shadow-[0_0_0_2000px_rgba(15,23,42,0.6)]" />
