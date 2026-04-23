@@ -578,7 +578,7 @@ app.delete('/api/timeLogs/:id', authMiddleware, async (req: any, res) => {
 // ROTAS DE EQUIPE
 // ==========================================
 
-app.get('/employees', authMiddleware, async (req: any, res) => {
+app.get('/api/employees', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "[EMPLOYEES] Empresa não identificada." });
 
@@ -610,7 +610,7 @@ app.get('/employees', authMiddleware, async (req: any, res) => {
 });
 
 
-app.post('/employees', authMiddleware, async (req: any, res) => {
+app.post('/api/employees', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
 
@@ -642,7 +642,7 @@ app.post('/employees', authMiddleware, async (req: any, res) => {
 });
 
 
-app.patch('/employees/:id', authMiddleware, async (req: any, res) => {
+app.patch('/api/employees/:id', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
   const { name, email, position, role, workload, startTime, lunchDuration, actorName } = req.body;
   try {
@@ -668,7 +668,7 @@ app.patch('/employees/:id', authMiddleware, async (req: any, res) => {
 });
 
 
-app.delete('/employees/:id', authMiddleware, async (req: any, res) => {
+app.delete('/api/employees/:id', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
   const { actorName } = req.body || {};
   try {
@@ -684,7 +684,7 @@ app.delete('/employees/:id', authMiddleware, async (req: any, res) => {
   }
 });
 
-app.patch('/employees/:id/face', authMiddleware, async (req: any, res) => {
+app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
   const { faceDescriptor } = req.body;
   try {
@@ -708,7 +708,7 @@ function getDistance(desc1: number[], desc2: number[]) {
   return Math.sqrt(desc1.reduce((acc, val, i) => acc + Math.pow(val - desc2[i], 2), 0));
 }
 
-app.post('/checkin', async (req: any, res) => {
+app.post('/api/checkin', async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Configuração de empresa necessária no Kiosk." });
 
