@@ -10,7 +10,8 @@ import {
   Shield,
   ChevronDown,
   Edit2,
-  X
+  X,
+  Phone
 } from "lucide-react";
 
 import { API_URL, getActorName, fetchApi } from "../../config";
@@ -25,6 +26,7 @@ interface Employee {
   workload: number;
   startTime: string;
   lunchDuration: number;
+  phone: string | null;
   faceDescriptor: string | null;
 }
 
@@ -39,6 +41,7 @@ export default function TeamAdmin() {
   const [workload, setWorkload] = useState("8.0");
   const [startTime, setStartTime] = useState("08:00");
   const [lunchDuration, setLunchDuration] = useState("60");
+  const [phone, setPhone] = useState("");
   
   // Estado de Edição
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -66,6 +69,7 @@ export default function TeamAdmin() {
     setWorkload("8.0");
     setStartTime("08:00");
     setLunchDuration("60");
+    setPhone("");
     setEditingId(null);
   };
 
@@ -78,6 +82,7 @@ export default function TeamAdmin() {
     setWorkload(member.workload.toString());
     setStartTime(member.startTime);
     setLunchDuration(member.lunchDuration.toString());
+    setPhone(member.phone || "");
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -96,6 +101,7 @@ export default function TeamAdmin() {
       workload: parseFloat(workload),
       startTime,
       lunchDuration: parseInt(lunchDuration),
+      phone,
       actorName: getActorName()
     };
     const method = editingId ? "PATCH" : "POST";
@@ -183,6 +189,20 @@ export default function TeamAdmin() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="joao@empresa.com"
+                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-11 pr-4 py-3.5 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-400 tracking-wider mb-2 ml-1">TELEFONE (WhatsApp)</label>
+              <div className="relative">
+                <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+                <input
+                  type="text"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="Ex: 87981233683"
                   className="w-full bg-slate-900/50 border border-slate-700 rounded-xl pl-11 pr-4 py-3.5 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
                 />
               </div>
@@ -288,6 +308,9 @@ export default function TeamAdmin() {
                     <h3 className="font-bold text-white text-lg leading-tight">{member.name}</h3>
                     <div className="flex items-center gap-2 mt-1">
                       <p className="text-sm text-slate-400 font-medium">{member.email}</p>
+                      {member.phone && (
+                        <><span className="text-slate-600">•</span><p className="text-sm text-slate-400">{member.phone}</p></>
+                      )}
                       {member.position && (
                         <><span className="text-slate-600">•</span><p className="text-sm text-slate-400 italic">{member.position}</p></>
                       )}
