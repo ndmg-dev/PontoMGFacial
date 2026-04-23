@@ -17,6 +17,13 @@ import {
 import { API_URL, getActorName, fetchApi } from "../../config";
 
 
+interface WeeklySchedule {
+  dayOfWeek: number;
+  workload: number;
+  startTime: string;
+  lunchDuration: number;
+}
+
 interface Employee {
   id: string;
   name: string;
@@ -28,6 +35,7 @@ interface Employee {
   lunchDuration: number;
   phone: string | null;
   faceDescriptor: string | null;
+  schedules?: WeeklySchedule[];
 }
 
 export default function TeamAdmin() {
@@ -38,13 +46,53 @@ export default function TeamAdmin() {
   const [email, setEmail] = useState("");
   const [position, setPosition] = useState("");
   const [role, setRole] = useState("COLABORADOR");
-  const [workload, setWorkload] = useState("8.0");
+  const [workload, setWorkload] = useState("8");
   const [startTime, setStartTime] = useState("08:00");
   const [lunchDuration, setLunchDuration] = useState("60");
   const [phone, setPhone] = useState("");
-  
-  // Estado de Edição
+  const [schedules, setSchedules] = useState<WeeklySchedule[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [isScheduleExpanded, setIsScheduleExpanded] = useState(false);
+
+  const daysOfWeek = [
+    { id: 1, name: "Segunda-feira" },
+    { id: 2, name: "Terça-feira" },
+    { id: 3, name: "Quarta-feira" },
+    { id: 4, name: "Quinta-feira" },
+    { id: 5, name: "Sexta-feira" },
+    { id: 6, name: "Sábado" },
+    { id: 0, name: "Domingo" },
+  ];
+
+  const updateDaySchedule = (dayId: number, field: keyof WeeklySchedule, value: any) => {
+    const existing = schedules.find(s => s.dayOfWeek === dayId);
+    if (existing) {
+      setSchedules(schedules.map(s => s.dayOfWeek === dayId ? { ...s, [field]: value } : s));
+    } else {
+      // Se não existe e estamos mudando algo, cria com valores padrão
+      setSchedules([...schedules, { 
+        dayOfWeek: dayId, 
+        workload: parseFloat(workload), 
+        startTime, 
+        lunchDuration: parseInt(lunchDuration),
+        [field]: value 
+      }]);
+    }
+  };
+
+  const toggleDay = (dayId: number) => {
+    const isEnabled = schedules.some(s => s.dayOfWeek === dayId);
+    if (isEnabled) {
+      setSchedules(schedules.filter(s => s.dayOfWeek !== dayId));
+    } else {
+      setSchedules([...schedules, { 
+        dayOfWeek: dayId, 
+        workload: parseFloat(workload), 
+        startTime, 
+        lunchDuration: parseInt(lunchDuration) 
+      }]);
+    }
+  };
 
   const fetchTeam = async () => {
     try {
@@ -70,7 +118,9 @@ export default function TeamAdmin() {
     setStartTime("08:00");
     setLunchDuration("60");
     setPhone("");
+    setSchedules([]);
     setEditingId(null);
+    setIsScheduleExpanded(false);
   };
 
   const handleEditClick = (member: Employee) => {
@@ -83,6 +133,7 @@ export default function TeamAdmin() {
     setStartTime(member.startTime);
     setLunchDuration(member.lunchDuration.toString());
     setPhone(member.phone || "");
+    setSchedules(member.schedules || []);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -102,6 +153,7 @@ export default function TeamAdmin() {
       startTime,
       lunchDuration: parseInt(lunchDuration),
       phone,
+      schedules,
       actorName: getActorName()
     };
     const method = editingId ? "PATCH" : "POST";
@@ -269,6 +321,84 @@ export default function TeamAdmin() {
                 onChange={(e) => setLunchDuration(e.target.value)}
                 className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
               />
+            </div>
+
+            {/* ESCALA SEMANAL */}
+            <div className="pt-4 border-t border-slate-700/50">
+              <button
+                type="button"
+                onClick={() => setIsScheduleExpanded(!isScheduleExpanded)}
+                className="flex items-center justify-between w-full p-4 bg-slate-900/30 rounded-xl border border-slate-700 hover:border-slate-500 transition-all group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <span className="text-sm font-bold text-slate-300">Escala Semanal Personalizada</span>
+                </div>
+                <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${isScheduleExpanded ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isScheduleExpanded && (
+                <div className="mt-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+                  <p className="text-[10px] text-slate-500 px-2 leading-relaxed">
+                    Ative os dias que possuem horários diferentes da jornada padrão configurada acima.
+                  </p>
+                  
+                  {daysOfWeek.map((day) => {
+                    const daySchedule = schedules.find(s => s.dayOfWeek === day.id);
+                    const isEnabled = !!daySchedule;
+
+                    return (
+                      <div key={day.id} className={`p-4 rounded-xl border transition-all ${isEnabled ? 'bg-indigo-500/5 border-indigo-500/20' : 'bg-slate-900/20 border-slate-800'}`}>
+                        <div className="flex items-center justify-between mb-3">
+                          <span className={`text-xs font-bold ${isEnabled ? 'text-indigo-300' : 'text-slate-500'}`}>{day.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleDay(day.id)}
+                            className={`text-[10px] font-black px-2 py-1 rounded-lg border transition-all ${isEnabled ? 'bg-indigo-500 text-white border-indigo-400' : 'text-slate-500 border-slate-700 hover:border-slate-600'}`}
+                          >
+                            {isEnabled ? "ATIVADO" : "ATIVAR"}
+                          </button>
+                        </div>
+
+                        {isEnabled && (
+                          <div className="grid grid-cols-3 gap-2">
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-500 mb-1">INÍCIO</label>
+                              <input
+                                type="time"
+                                value={daySchedule.startTime}
+                                onChange={(e) => updateDaySchedule(day.id, 'startTime', e.target.value)}
+                                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-500 mb-1">CARGA</label>
+                              <input
+                                type="number"
+                                step="0.5"
+                                value={daySchedule.workload}
+                                onChange={(e) => updateDaySchedule(day.id, 'workload', parseFloat(e.target.value))}
+                                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[8px] font-black text-slate-500 mb-1">ALMOÇO</label>
+                              <input
+                                type="number"
+                                value={daySchedule.lunchDuration}
+                                onChange={(e) => updateDaySchedule(day.id, 'lunchDuration', parseInt(e.target.value))}
+                                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <button

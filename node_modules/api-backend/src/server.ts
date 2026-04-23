@@ -620,7 +620,7 @@ app.post('/api/employees', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Empresa não identificada." });
 
-  const { name, email, position, role, workload, startTime, lunchDuration, phone, actorName } = req.body;
+  const { name, email, position, role, workload, startTime, lunchDuration, phone, schedules, actorName } = req.body;
   try {
     const existing = await prisma.employee.findUnique({ where: { email } });
     if (existing) return res.status(400).json({ error: "E-mail já cadastrado no sistema." });
@@ -635,7 +635,15 @@ app.post('/api/employees', authMiddleware, async (req: any, res) => {
         workload: workload ? parseFloat(String(workload)) : 8.0,
         startTime: startTime || "08:00",
         lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : 60,
-        phone: phone || ""
+        phone: phone || "",
+        schedules: schedules ? {
+          create: schedules.map((s: any) => ({
+            dayOfWeek: s.dayOfWeek,
+            workload: parseFloat(String(s.workload)),
+            startTime: s.startTime || "08:00",
+            lunchDuration: parseInt(String(s.lunchDuration || 60))
+          }))
+        } : undefined
       }
     });
 
@@ -651,7 +659,7 @@ app.post('/api/employees', authMiddleware, async (req: any, res) => {
 
 app.patch('/api/employees/:id', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { name, email, position, role, workload, startTime, lunchDuration, phone, actorName } = req.body;
+  const { name, email, position, role, workload, startTime, lunchDuration, phone, schedules, actorName } = req.body;
   try {
     const employee = await prisma.employee.update({
       where: { id: req.params.id, companyId },
@@ -663,7 +671,16 @@ app.patch('/api/employees/:id', authMiddleware, async (req: any, res) => {
         workload: workload ? parseFloat(String(workload)) : undefined,
         startTime: startTime || undefined,
         lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : undefined,
-        phone: phone
+        phone: phone,
+        schedules: schedules ? {
+          deleteMany: {},
+          create: schedules.map((s: any) => ({
+            dayOfWeek: s.dayOfWeek,
+            workload: parseFloat(String(s.workload)),
+            startTime: s.startTime || "08:00",
+            lunchDuration: parseInt(String(s.lunchDuration || 60))
+          }))
+        } : undefined
       }
     });
     res.json(employee);
@@ -1194,8 +1211,8 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
     }
 
     const employees = employeeId 
-      ? [await prisma.employee.findFirst({ where: { id: employeeId as string, companyId: activeTenantId } })]
-      : await prisma.employee.findMany({ where: { companyId: activeTenantId } });
+      ? [await prisma.employee.findFirst({ where: { id: employeeId as string, companyId: activeTenantId }, include: { schedules: true } })]
+      : await prisma.employee.findMany({ where: { companyId: activeTenantId }, include: { schedules: true } });
 
     const holidays = await getHolidaysForYear(activeTenantId, new Date().getFullYear());
 
@@ -1274,11 +1291,17 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
         let balance = 0;
         let status = "Normal";
 
+        const customSchedule = (emp as any).schedules?.find((s: any) => s.dayOfWeek === dayOfWeek);
+        
+        const currentWorkload = customSchedule ? customSchedule.workload : (emp.workload || 8.0);
+        const currentStartTime = customSchedule ? customSchedule.startTime : (emp.startTime || "08:00");
+        const currentLunch = customSchedule ? customSchedule.lunchDuration : (emp.lunchDuration || 60);
+
         if (dayLogs.length > 0) {
           const firstPunch = new Date(dayLogs[0].timestamp);
           arrivalTime = firstPunch.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 
-          const [h, m] = (emp.startTime || "08:00").split(':').map(Number);
+          const [h, m] = currentStartTime.split(':').map(Number);
           const officialStart = new Date(firstPunch);
           officialStart.setHours(h, m, 0, 0);
 
@@ -1297,12 +1320,12 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
             const out = new Date(dayLogs[1].timestamp).getTime();
             const ins = new Date(dayLogs[2].timestamp).getTime();
             const actual = (ins - out) / (1000 * 60);
-            const diff = actual - (emp.lunchDuration || 60);
+            const diff = actual - currentLunch;
             if (diff < 0) lunchExtraMinutes = Math.abs(diff);
             else if (diff > 0) lunchDebtMinutes = diff;
           }
 
-          const expectedMinutes = (emp.workload || 8.0) * 60;
+          const expectedMinutes = currentWorkload * 60;
           const effective = totalMinutes + lunchExtraMinutes - lunchDebtMinutes - delayMinutes;
           balance = isBusinessDay ? (effective - expectedMinutes) : effective;
           status = balance >= 0 ? "Extra" : "Débito";
@@ -1321,7 +1344,7 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
             balance = 0;
             status = "Não Vinculado";
           } else {
-            balance = -(emp.workload || 8.0) * 60;
+            balance = -currentWorkload * 60;
             status = "Falta";
           }
         }
