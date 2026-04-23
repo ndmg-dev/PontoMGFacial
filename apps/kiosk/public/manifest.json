@@ -1,0 +1,22 @@
+{
+  "short_name": "LookIn Kiosk",
+  "name": "LookIn - Ponto Biométrico",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "icons.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": ".",
+  "display": "fullscreen",
+  "theme_color": "#0F172A",
+  "background_color": "#0F172A",
+  "orientation": "portrait"
+}
