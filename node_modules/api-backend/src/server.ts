@@ -1327,8 +1327,9 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
           }
         }
 
-        if (dateKey === todayStr && dayLogs.length > 0 && dayLogs.length % 2 !== 0) {
+        if (dateKey === todayStr && dayLogs.length > 0 && (dayLogs.length < 4 || dayLogs.length % 2 !== 0)) {
           status = "Em Aberto";
+          balance = 0; // Não mostra saldo negativo enquanto o dia está acontecendo
         }
 
         summary.push({

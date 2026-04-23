@@ -57,7 +57,7 @@ export default function ReportsAdmin() {
   const [companyInfo, setCompanyInfo] = useState({ name: '', cnpj: '', address: '' });
   const [reportMonth, setReportMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
   const [isFrozen, setIsFrozen] = useState(false);
-  const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
+  const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
   
   // Estados para Ajuste Manual de Ponto
   const [editingDay, setEditingDay] = useState<any>(null);
@@ -68,7 +68,18 @@ export default function ReportsAdmin() {
 
 
   const toggleDate = (dateKey: string) => {
-    setCollapsedDates(prev => ({ ...prev, [dateKey]: !prev[dateKey] }));
+    setExpandedDates(prev => ({ ...prev, [dateKey]: !prev[dateKey] }));
+  };
+
+  const toggleAllDates = () => {
+    const allDates = Array.from(new Set(analytics.map(a => a.date)));
+    const allExpanded = allDates.every(d => expandedDates[d]);
+    
+    const newState: Record<string, boolean> = {};
+    allDates.forEach(d => {
+      newState[d] = !allExpanded;
+    });
+    setExpandedDates(newState);
   };
   // 1. Carregar lista de funcionários para o filtro
   const fetchEmployees = async () => {
@@ -531,6 +542,21 @@ export default function ReportsAdmin() {
                </div>
             )}
 
+             <div className="flex justify-between items-center mb-4">
+                <h2 className="text-xl font-black text-white uppercase tracking-tighter">Auditoria de Presença</h2>
+                {selectedEmpId === "" && analytics.length > 0 && (
+                  <button 
+                    onClick={toggleAllDates}
+                    className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-[10px] font-black text-[#03DAC6] uppercase tracking-widest transition-all"
+                  >
+                    {Array.from(new Set(analytics.map(a => a.date))).every(d => expandedDates[d]) 
+                      ? "Fechar Todos" 
+                      : "Abrir Todos"
+                    }
+                  </button>
+                )}
+             </div>
+
             <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/40 backdrop-blur-md">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -569,13 +595,13 @@ export default function ReportsAdmin() {
                                     </span>
                                   </div>
                                   <div className="ml-auto p-1.5 rounded-lg bg-slate-900/50 text-slate-500 group-hover/header:bg-[#03DAC6]/10 group-hover/header:text-[#03DAC6] transition-all">
-                                    <ChevronRight className={`w-4 h-4 transition-transform duration-300 ${!collapsedDates[item.date] ? 'rotate-90' : ''}`} />
+                                    <ChevronRight className={`w-4 h-4 transition-transform duration-300 ${expandedDates[item.date] ? 'rotate-90' : ''}`} />
                                   </div>
                                 </div>
                               </td>
                             </tr>
                           )}
-                          {(!collapsedDates[item.date] || selectedEmpId !== "") && (
+                          {(expandedDates[item.date] || selectedEmpId !== "") && (
                            <tr className="group hover:bg-[#03DAC6]/5 transition-all">
                             {selectedEmpId === "" ? (
                               <td className="px-6 py-5 text-sm text-slate-200 font-bold whitespace-nowrap lg:pl-10 border-l-2 border-transparent group-hover:border-[#03DAC6]">
