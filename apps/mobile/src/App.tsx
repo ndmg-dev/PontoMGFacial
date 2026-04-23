@@ -20,6 +20,14 @@ export default function App() {
   } | null>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
 
+  // URL da API e Tenant
+  const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3333";
+  const [companyId] = useState<string | null>(
+    import.meta.env.VITE_COMPANY_ID || 
+    new URLSearchParams(window.location.search).get("companyId") || 
+    localStorage.getItem("lookin_tenant_id")
+  );
+
   // 1. RELÓGIO ATUALIZADO
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -109,20 +117,20 @@ export default function App() {
     const coords = await capturarLocalizacao();
 
     try {
-      // Usamos a rota de check-in facial que identifica o usuário pelo rosto
-      const response = await fetch(
-        "http://localhost:3333/api/check-in/facial",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            faceDescriptor: Array.from(descriptor),
-            ip: security?.ip,
-            latitude: coords?.latitude,
-            longitude: coords?.longitude,
-          }),
+      const response = await fetch(`${API_URL}/checkin`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          ...(companyId ? { "x-tenant-id": companyId } : {})
         },
-      );
+        body: JSON.stringify({
+          faceDescriptor: Array.from(descriptor),
+          ip: security?.ip,
+          latitude: coords?.latitude,
+          longitude: coords?.longitude,
+          timestamp: new Date().toISOString()
+        }),
+      });
 
       if (response.ok) {
         const data = await response.json();
@@ -130,14 +138,15 @@ export default function App() {
 
         setIdentifiedUser({
           name: fullName,
-          email: data.log.employee?.email || "Colaborador MG",
+          email: data.log?.employee?.email || "Colaborador",
         });
 
         stopCamera();
         setTimeout(() => setIdentifiedUser(null), 5000);
       } else {
-        setStatus("Rosto não reconhecido");
-        setTimeout(() => setIsProcessing(false), 2000);
+        const errorData = await response.json();
+        setStatus(errorData.error || "Rosto não reconhecido");
+        setTimeout(() => setIsProcessing(false), 3000);
       }
     } catch {
       setStatus("Erro de conexão");
