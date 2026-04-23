@@ -28,6 +28,11 @@ export function getActorPicture(): string | null {
 
 /** Retorna o ID da empresa do usuário logado */
 export function getTenantId(): string | null {
+  // Prioridade 1: Variável de ambiente fixa (Deploy Individual)
+  if (import.meta.env.VITE_COMPANY_ID) {
+    return import.meta.env.VITE_COMPANY_ID;
+  }
+
   try {
     const data = JSON.parse(localStorage.getItem(ADMIN_KEY) || "{}");
     return data.companyId || null;
