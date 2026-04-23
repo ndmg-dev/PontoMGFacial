@@ -14,7 +14,7 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'icons.svg'],
       manifest: {
         name: 'LookIn - Ponto Biométrico',
-        short_name: 'LookIn - Ponto Biométrico',
+        short_name: 'LookIn Kiosk',
         description: 'Sistema de Ponto Eletrônico com Biometria Facial',
         theme_color: '#0F172A',
         background_color: '#0F172A',
