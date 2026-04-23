@@ -52,7 +52,12 @@ async function sendWhatsApp(companyId: string, to: string, message: string) {
       return;
     }
 
-    const cleanNumber = to.replace(/\D/g, "");
+    let cleanNumber = to.replace(/\D/g, "");
+    
+    // Se o número tem 10 ou 11 dígitos e não começa com 55, adiciona o 55 automaticamente
+    if ((cleanNumber.length === 10 || cleanNumber.length === 11) && !cleanNumber.startsWith("55")) {
+      cleanNumber = "55" + cleanNumber;
+    }
     
     await axios.post(`${url}/message/sendText/${instance}`, {
       number: cleanNumber,
