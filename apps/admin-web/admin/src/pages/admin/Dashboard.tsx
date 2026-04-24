@@ -113,14 +113,14 @@ export default function DashboardAdmin() {
       <header className="flex justify-between items-start border-b border-slate-800/60 pb-6">
         <div className="flex flex-col">
           <h1 className="text-4xl font-black italic tracking-tighter">
-            <span style={{ color: "#d8d9db" }}>Look</span>
-            <span style={{ color: "#03DAC6" }}>In</span>
+            <span style={{ color: "#d8d9db" }}>Ponto</span>
+            <span style={{ color: "#03DAC6" }}>MG</span>
           </h1>
         </div>
 
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 px-4 py-2 bg-slate-800/40 backdrop-blur-md border border-slate-700/50 rounded-xl">
-            {/* Aqui está a bolinha pulsante com a cor oficial do LookIn */}
+            {/* Aqui está a bolinha pulsante com a cor oficial do Ponto MG */}
             <div className="w-2 h-2 rounded-full bg-[#03DAC6] animate-pulse" />
             <span className="text-sm font-bold text-slate-300">AO VIVO</span>
           </div>

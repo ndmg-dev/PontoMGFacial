@@ -257,8 +257,8 @@ export default function App() {
       <header className="absolute top-0 left-0 w-full p-6 z-30 bg-gradient-to-b from-black/80 to-transparent flex justify-between items-start">
         <div className="space-y-1">
           <h1 className="text-3xl font-black italic tracking-tighter uppercase leading-none">
-            <span className="text-slate-200">Look</span>
-            <span style={{ color: PontoTheme.colors.primary }}>In</span>
+            <span className="text-slate-200">Ponto</span>
+            <span style={{ color: PontoTheme.colors.primary }}>MG</span>
           </h1>
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.3em] flex items-center gap-1">
             ponto com biometria

@@ -66,7 +66,7 @@ export default function Login() {
             <ShieldCheck className="w-10 h-10 text-slate-900" />
           </div>
 
-          <h1 className="text-3xl font-black text-white tracking-tighter mb-2">LookIn Admin</h1>
+          <h1 className="text-3xl font-black text-white tracking-tighter mb-2">Ponto MG Admin</h1>
           <p className="text-slate-400 font-medium text-sm mb-10 text-center">
             Faça login com seu e-mail corporativo para acessar o painel.
           </p>

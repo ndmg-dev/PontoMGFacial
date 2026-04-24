@@ -344,8 +344,8 @@ export default function Kiosk() {
               margin: 0,
             }}
           >
-            <span style={{ color: "#d8d9db" }}>Look</span>
-            <span style={{ color: "#03DAC6" }}>In</span>
+            <span style={{ color: "#d8d9db" }}>Ponto</span>
+            <span style={{ color: "#03DAC6" }}>MG</span>
           </h1>
           <p
             style={{

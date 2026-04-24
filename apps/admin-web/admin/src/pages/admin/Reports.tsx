@@ -122,7 +122,7 @@ export default function ReportsAdmin() {
       const res = await fetchApi("/api/settings");
       const data = await res.json();
       setCompanyInfo({
-        name: data.find((s: any) => s.key === 'COMPANY_NAME')?.value || 'LOOKIN TECH LTDA',
+        name: data.find((s: any) => s.key === 'COMPANY_NAME')?.value || 'Ponto MG',
         cnpj: data.find((s: any) => s.key === 'COMPANY_CNPJ')?.value || '00.000.000/0001-00',
         address: data.find((s: any) => s.key === 'COMPANY_ADDRESS')?.value || 'Rua Corporativa, 123'
       });
@@ -320,7 +320,7 @@ export default function ReportsAdmin() {
       doc.setFontSize(9);
       doc.setFont("helvetica", "normal");
       doc.setTextColor(60, 60, 60);
-      doc.text(`Identificador do Sistema: LOOKIN-PRO`, 14, 26);
+      doc.text(`Identificador do Sistema: POTNO MG-PRO`, 14, 26);
       doc.text(`Data de Emissão: ${new Date().toLocaleString('pt-BR')}`, pageWidth - 14, 26, { align: 'right' });
       
       doc.setDrawColor(0, 0, 0);

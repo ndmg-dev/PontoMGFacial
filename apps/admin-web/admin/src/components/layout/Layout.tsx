@@ -30,8 +30,8 @@ export default function Layout() {
         <div className="p-6 border-b border-slate-800 flex justify-center">
           <div className="flex flex-col items-center">
             <h1 className="text-4xl font-black italic tracking-tighter">
-              <span style={{ color: "#d8d9db" }}>Look</span>
-              <span style={{ color: "#03DAC6" }}>In</span>
+              <span style={{ color: "#d8d9db" }}>Ponto</span>
+              <span style={{ color: "#03DAC6" }}>MG</span>
             </h1>
             <p style={{ color: "#03DAC6" }} className="text-[9px] font-bold text-slate-500 tracking-[0.2em] mt-1 uppercase">
               Painel Gerencial

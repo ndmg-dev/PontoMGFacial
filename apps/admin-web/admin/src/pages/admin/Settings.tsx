@@ -297,7 +297,7 @@ export default function SettingsPage() {
               <h1 className="text-4xl font-black text-white tracking-tight">Gerenciamento</h1>
             </div>
             <p className="text-sm font-medium text-slate-400 ml-16">
-              Módulo de ajustes globais do LookIn.
+              Módulo de ajustes globais do Ponto MG.
             </p>
           </div>
 

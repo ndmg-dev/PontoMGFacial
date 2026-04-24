@@ -88,7 +88,7 @@ export default function PunchClock() {
       </button>
 
       <div className="mt-8 flex items-center gap-2 text-slate-600 font-bold text-xs uppercase">
-        <Clock size={14} /> Registro oficial LookIn • {time.toLocaleDateString()}
+        <Clock size={14} /> Registro oficial PONTO MG • {time.toLocaleDateString()}
       </div>
     </div>
   );
