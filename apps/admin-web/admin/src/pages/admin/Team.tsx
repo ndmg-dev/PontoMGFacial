@@ -291,22 +291,30 @@ export default function TeamAdmin() {
               </div>
             </div>
 
-            {/* ESCALA SEMANAL */}
-            <div className="pt-6 border-t border-slate-700/50">
-              <div className="flex items-center gap-3 mb-4 px-2">
-                <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                  <Calendar className="w-5 h-5" />
+            {/* ESCALA SEMANAL (RECOLHÍVEL) */}
+            <div className="pt-4 border-t border-slate-700/50">
+              <button
+                type="button"
+                onClick={() => setIsScheduleExpanded(!isScheduleExpanded)}
+                className="flex items-center justify-between w-full p-4 bg-slate-900/30 rounded-2xl border border-slate-700 hover:border-[#03DAC6]/30 transition-all group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`p-2 rounded-xl border transition-colors ${isScheduleExpanded ? 'bg-[#03DAC6]/10 border-[#03DAC6]/30 text-[#03DAC6]' : 'bg-slate-800 border-slate-700 text-slate-500'}`}>
+                    <Calendar className="w-5 h-5" />
+                  </div>
+                  <div className="text-left">
+                    <h3 className="text-sm font-bold text-slate-200">Escala Semanal</h3>
+                    <p className="text-[10px] text-slate-500">Configurar horários por dia</p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white tracking-tight">Escala Semanal</h3>
-                  <p className="text-[10px] text-slate-500">Defina os horários para cada dia da semana.</p>
-                </div>
-              </div>
+                <ChevronDown className={`w-5 h-5 text-slate-500 transition-transform duration-300 ${isScheduleExpanded ? 'rotate-180' : ''}`} />
+              </button>
 
-              <div className="space-y-3">
-                <p className="text-[10px] text-slate-500 px-2 leading-relaxed">
-                  Ative os dias da semana para configurar a jornada de trabalho. Dias desativados serão considerados como folga.
-                </p>
+              {isScheduleExpanded && (
+                <div className="mt-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
+                  <p className="text-[10px] text-slate-500 px-2 leading-relaxed">
+                    Ative os dias da semana para configurar a jornada de trabalho. Dias desativados serão considerados como folga.
+                  </p>
                   
                   {daysOfWeek.map((day) => {
                     const daySchedule = schedules.find(s => s.dayOfWeek === day.id);
@@ -361,7 +369,8 @@ export default function TeamAdmin() {
                     );
                   })}
                 </div>
-              </div>
+              )}
+            </div>
 
               <button
               type="submit"
