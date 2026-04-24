@@ -562,18 +562,32 @@ app.patch('/api/timeLogs/:id', authMiddleware, async (req: any, res) => {
 
 
 app.delete('/api/timeLogs/:id', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
   const { actorName } = req.query;
+  
   try {
-    const deleted = await prisma.timeLog.delete({
+    // Busca antes para ter os dados para o log e garantir que pertence à empresa
+    const logToDelete = await prisma.timeLog.findFirst({
+      where: { id: req.params.id, companyId }
+    });
+
+    if (!logToDelete) {
+      return res.status(404).json({ error: "Registro não encontrado ou sem permissão." });
+    }
+
+    await prisma.timeLog.delete({
       where: { id: req.params.id }
     });
+
     res.json({ success: true });
-    await createAuditLog('EXCLUIU_PONTO_MANUAL', 'TimeLog', (actorName as string) || 'Gestor', { 
-      id: deleted.id, 
-      employeeName: deleted.employeeName, 
-      timestamp: deleted.timestamp 
+
+    await createAuditLog(companyId, 'EXCLUIU_PONTO_MANUAL', 'TimeLog', (actorName as string) || 'Gestor', { 
+      id: logToDelete.id, 
+      employeeName: logToDelete.employeeName, 
+      timestamp: logToDelete.timestamp 
     });
   } catch (err: any) {
+    console.error("ERRO DELETE /api/timeLogs/:id:", err);
     res.status(500).json({ error: "Erro ao excluir ponto manual.", details: err.message });
   }
 });
