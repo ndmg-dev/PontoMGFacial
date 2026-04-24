@@ -11,7 +11,8 @@ import {
   ChevronDown,
   Edit2,
   X,
-  Phone
+  Phone,
+  Calendar
 } from "lucide-react";
 
 import { API_URL, getActorName, fetchApi } from "../../config";
