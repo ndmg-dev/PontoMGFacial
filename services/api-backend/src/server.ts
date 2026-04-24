@@ -591,6 +591,7 @@ app.get('/api/employees', authMiddleware, async (req: any, res) => {
   try {
     const result = await prisma.employee.findMany({ 
       where: { companyId },
+      include: { schedules: true },
       orderBy: { name: 'asc' } 
     });
 
@@ -604,6 +605,7 @@ app.get('/api/employees', authMiddleware, async (req: any, res) => {
       startTime: e.startTime ?? "08:00",
       lunchDuration: e.lunchDuration ?? 60,
       phone: e.phone || "",
+      schedules: (e as any).schedules || [],
       createdAt: e.createdAt,
       faceDescriptor: !!e.faceDescriptor
     }));
