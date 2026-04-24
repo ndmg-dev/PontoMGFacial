@@ -134,7 +134,7 @@ async function sendPunchVoucher(companyId: string, employee: any, log: any) {
   const timeStr = new Date(log.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   // 1. Enviar WhatsApp
-  const wsMessage = `Olá *${employee.name}*!\n\nSeu registro de *${log.recordType}* foi realizado com sucesso.\n\n📅 Data: ${dateStr}\n⏰ Hora: ${timeStr}\n\n_Este é um comprovante digital gerado pelo sistema LookIn._`;
+  const wsMessage = `Olá *${employee.name}*!\n\nSeu registro de *${log.recordType}* foi realizado com sucesso.\n\n📅 Data: ${dateStr}\n⏰ Hora: ${timeStr}\n\n_Este é um comprovante digital gerado pelo sistema Ponto MG._`;
   if (employee.phone) {
     sendWhatsApp(companyId, employee.phone, wsMessage);
   }
@@ -1457,12 +1457,32 @@ cron.schedule('0 8 1 * *', () => {
   sendMonthlyReports();
 });
 
+// Rota para capturar o IP atual e salvar como ALLOWED_IP
+app.post('/api/settings/capture-ip', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  const clientIp = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || "").split(',')[0].trim();
+  const cleanIp = clientIp.replace(/^.*:/, '');
+
+  try {
+    await prisma.setting.upsert({
+      where: { companyId_key: { companyId, key: 'ALLOWED_IP' } },
+      update: { value: cleanIp },
+      create: { companyId, key: 'ALLOWED_IP', value: cleanIp }
+    });
+
+    res.json({ success: true, capturedIp: cleanIp });
+    await createAuditLog(companyId, 'CONFIGUROU_REDE', 'Setting', 'Gestor', { ip: cleanIp });
+  } catch (e: any) {
+    res.status(500).json({ error: "Erro ao capturar IP", details: e.message });
+  }
+});
+
 // ==========================================
 // INICIALIZAÇÃO DO SERVIDOR
 // ==========================================
 
 const PORT = process.env.PORT || 3333;
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 [BIO-SYNC V4.0] API LookIn ONLINE na porta ${PORT}`);
+  console.log(`🚀 [BIO-SYNC V4.0] API Ponto MG ONLINE na porta ${PORT}`);
   console.log(`📡 Diagnóstico: /api/debug`);
 });

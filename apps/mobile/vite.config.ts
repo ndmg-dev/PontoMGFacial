@@ -13,8 +13,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons.svg'],
       manifest: {
-        name: 'LookIn - Mobile',
-        short_name: 'LookIn',
+        name: 'Ponto MG - Mobile',
+        short_name: 'Ponto MG',
         description: 'Ponto com Biometria Facial',
         theme_color: '#0F172A',
         background_color: '#0F172A',

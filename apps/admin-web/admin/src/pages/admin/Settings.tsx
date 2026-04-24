@@ -265,12 +265,15 @@ export default function SettingsPage() {
 
   const detectCurrentIP = async () => {
     try {
-      // Usamos um serviço externo simples para pegar o IP público
-      const res = await fetch('https://api.ipify.org?format=json');
+      // Usamos nossa API interna para capturar o IP que o SERVIDOR enxerga
+      const res = await fetchApi("/api/settings/capture-ip", { method: 'POST' });
       const data = await res.json();
-      setAllowedIp(data.ip);
+      if (data.success) {
+        setAllowedIp(data.capturedIp);
+        alert(`Sucesso! IP identificado pelo servidor: ${data.capturedIp}`);
+      }
     } catch (error) {
-      alert("Erro ao detectar IP. Verifique sua conexão.");
+      alert("Erro ao detectar IP. Verifique se o servidor está online.");
     }
   };
 
