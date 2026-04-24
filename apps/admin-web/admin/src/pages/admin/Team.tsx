@@ -290,60 +290,22 @@ export default function TeamAdmin() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[10px] font-black text-slate-500 tracking-wider mb-2 ml-1">CARGA HORÁRIA (H)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={workload}
-                  onChange={(e) => setWorkload(e.target.value)}
-                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-black text-slate-500 tracking-wider mb-2 ml-1">INÍCIO (HH:MM)</label>
-                <input
-                  type="text"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  placeholder="08:00"
-                  className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-black text-slate-500 tracking-wider mb-2 ml-1">DURAÇÃO ALMOÇO (MIN)</label>
-              <input
-                type="number"
-                value={lunchDuration}
-                onChange={(e) => setLunchDuration(e.target.value)}
-                className="w-full bg-slate-900/50 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 focus:border-[#03DAC6] outline-none transition-all"
-              />
-            </div>
-
             {/* ESCALA SEMANAL */}
-            <div className="pt-4 border-t border-slate-700/50">
-              <button
-                type="button"
-                onClick={() => setIsScheduleExpanded(!isScheduleExpanded)}
-                className="flex items-center justify-between w-full p-4 bg-slate-900/30 rounded-xl border border-slate-700 hover:border-slate-500 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
-                    <Users className="w-4 h-4" />
-                  </div>
-                  <span className="text-sm font-bold text-slate-300">Escala Semanal Personalizada</span>
+            <div className="pt-6 border-t border-slate-700/50">
+              <div className="flex items-center gap-3 mb-4 px-2">
+                <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                  <Calendar className="w-5 h-5" />
                 </div>
-                <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${isScheduleExpanded ? 'rotate-180' : ''}`} />
-              </button>
+                <div>
+                  <h3 className="text-sm font-bold text-white tracking-tight">Escala Semanal</h3>
+                  <p className="text-[10px] text-slate-500">Defina os horários para cada dia da semana.</p>
+                </div>
+              </div>
 
-              {isScheduleExpanded && (
-                <div className="mt-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
-                  <p className="text-[10px] text-slate-500 px-2 leading-relaxed">
-                    Ative os dias que possuem horários diferentes da jornada padrão configurada acima.
-                  </p>
+              <div className="space-y-3">
+                <p className="text-[10px] text-slate-500 px-2 leading-relaxed">
+                  Ative os dias da semana para configurar a jornada de trabalho. Dias desativados serão considerados como folga.
+                </p>
                   
                   {daysOfWeek.map((day) => {
                     const daySchedule = schedules.find(s => s.dayOfWeek === day.id);
@@ -398,10 +360,9 @@ export default function TeamAdmin() {
                     );
                   })}
                 </div>
-              )}
-            </div>
+              </div>
 
-            <button
+              <button
               type="submit"
               className={`w-full mt-4 py-4 font-bold rounded-xl tracking-wide transition-all flex items-center justify-center gap-2 shadow-lg ${
                 editingId 
