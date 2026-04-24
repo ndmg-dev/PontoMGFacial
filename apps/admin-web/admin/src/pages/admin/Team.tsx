@@ -427,43 +427,73 @@ export default function TeamAdmin() {
             </span>
           </div>
 
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-4">
             {team.map((member) => (
-              <div key={member.id} className="flex flex-col md:flex-row md:items-center justify-between p-5 bg-slate-900/30 border border-slate-700/50 rounded-2xl hover:bg-slate-700/20 hover:border-slate-600 transition-all group">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-lg font-black text-slate-300 shadow-inner group-hover:border-[#03DAC6]/50 transition-colors">
-                    {member.name.charAt(0)}
+              <div key={member.id} className="group bg-slate-900/40 backdrop-blur-md border border-slate-700/50 hover:border-[#03DAC6]/30 rounded-[2rem] p-6 transition-all duration-300 hover:shadow-2xl hover:shadow-[#03DAC6]/5 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                
+                {/* LADO ESQUERDO: INFO PRINCIPAL */}
+                <div className="flex items-center gap-6 flex-1 min-w-0">
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-700 to-slate-800 border border-slate-600/50 flex items-center justify-center text-xl font-black text-white shadow-lg group-hover:border-[#03DAC6]/50 transition-colors shrink-0">
+                    {member.name.charAt(0).toUpperCase()}
                   </div>
-                  <div>
-                    <h3 className="font-bold text-white text-lg leading-tight">{member.name}</h3>
-                    <div className="flex items-center gap-2 mt-1">
-                      <p className="text-sm text-slate-400 font-medium">{member.email}</p>
+                  
+                  <div className="space-y-1.5 min-w-0">
+                    <h3 className="text-lg font-bold text-white truncate tracking-tight">{member.name}</h3>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <p className="text-xs text-slate-400 font-medium truncate">{member.email}</p>
                       {member.phone && (
-                        <><span className="text-slate-600">•</span><p className="text-sm text-slate-400">{member.phone}</p></>
+                        <span className="text-xs text-slate-500 flex items-center gap-1.5 before:content-['•'] before:mr-0.5 before:text-slate-700">
+                          {member.phone}
+                        </span>
                       )}
-                      {member.position && (
-                        <><span className="text-slate-600">•</span><p className="text-sm text-slate-400 italic">{member.position}</p></>
-                      )}
+                    </div>
+                    <div className="flex items-center gap-3 mt-2">
+                       {member.position && (
+                         <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest bg-slate-950/50 px-2.5 py-1 rounded-md border border-slate-800">
+                           {member.position}
+                         </span>
+                       )}
+                       <span className={`text-[9px] font-black px-2.5 py-1 rounded-md uppercase tracking-widest border ${
+                         member.role === 'GESTOR' 
+                         ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' 
+                         : 'bg-[#03DAC6]/10 text-[#03DAC6] border-[#03DAC6]/20'
+                       }`}>
+                         {member.role}
+                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-6 mt-4 md:mt-0 ml-16 md:ml-0">
-                  <span className={`px-3 py-1 text-[10px] font-black tracking-widest rounded-lg border ${member.role === "GESTOR" ? "bg-indigo-500/10 text-indigo-400 border-indigo-500/30" : "bg-[#03DAC6]/10 text-[#03DAC6] border-[#03DAC6]/30"}`}>
-                    {member.role}
-                  </span>
+                {/* LADO DIREITO: AÇÕES GRUPADAS */}
+                <div className="flex items-center gap-2 bg-slate-950/40 p-2 rounded-2xl border border-slate-800 self-end md:self-center shrink-0">
+                  <button 
+                    onClick={() => handleEditClick(member)} 
+                    className="p-3 text-slate-500 hover:text-amber-400 hover:bg-amber-400/10 rounded-xl transition-all" 
+                    title="Editar"
+                  >
+                    <Edit2 className="w-5 h-5" />
+                  </button>
+                  
+                  <button 
+                    className={`p-3 rounded-xl transition-all ${
+                      member.faceDescriptor 
+                      ? "text-emerald-400 bg-emerald-400/10 hover:bg-emerald-400/20" 
+                      : "text-slate-600 hover:text-slate-400"
+                    }`} 
+                    title="Biometria"
+                  >
+                    <ScanFace className="w-5 h-5" />
+                  </button>
 
-                  <div className="flex items-center gap-2 border-l border-slate-700 pl-6">
-                    <button onClick={() => handleEditClick(member)} className="p-2 text-slate-500 hover:text-amber-400 hover:bg-amber-400/10 rounded-lg transition-all" title="Editar">
-                      <Edit2 className="w-5 h-5" />
-                    </button>
-                    <button className={`p-2 rounded-lg transition-all ${member.faceDescriptor ? "text-[#03DAC6] bg-[#03DAC6]/10" : "text-slate-500"}`} title="Biometria">
-                      <ScanFace className="w-5 h-5" />
-                    </button>
-                    <button onClick={() => handleDelete(member.id)} className="p-2 text-slate-500 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-all" title="Remover">
-                      <Trash2 className="w-5 h-5" />
-                    </button>
-                  </div>
+                  <div className="w-px h-6 bg-slate-800 mx-1" />
+
+                  <button 
+                    onClick={() => handleDelete(member.id)} 
+                    className="p-3 text-slate-600 hover:text-red-400 hover:bg-red-400/10 rounded-xl transition-all" 
+                    title="Remover"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
                 </div>
               </div>
             ))}
