@@ -752,11 +752,12 @@ app.post('/api/checkin', async (req: any, res) => {
 
 
     // 2. VALIDAÇÃO DE IP (Opcional, se configurado)
+    const clientIp = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || "").split(',')[0].trim();
+    const cleanIp = clientIp.replace(/^.*:/, '');
+    
+    console.log(`🌐 TENTATIVA DE PONTO - IP: ${cleanIp}`);
+
     if (allowedIp && allowedIp.trim() !== "") {
-      const clientIp = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || "").split(',')[0].trim();
-      // O IP pode vir com prefixo ::ffff: em IPv6, limpamos se necessário
-      const cleanIp = clientIp.replace(/^.*:/, '');
-      
       if (cleanIp !== allowedIp.trim()) {
         console.warn(`🚫 BLOQUEIO IP: Tentativa de ${cleanIp} mas o permitido é ${allowedIp}`);
         return res.status(403).json({ error: "Rede não autorizada. Conecte-se ao Wi-Fi da empresa." });
