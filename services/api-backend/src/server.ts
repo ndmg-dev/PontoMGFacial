@@ -620,6 +620,7 @@ app.get('/api/employees', authMiddleware, async (req: any, res) => {
       lunchDuration: e.lunchDuration ?? 60,
       phone: e.phone || "",
       schedules: (e as any).schedules || [],
+      isExternal: e.isExternal,
       createdAt: e.createdAt,
       faceDescriptor: !!e.faceDescriptor
     }));
@@ -652,6 +653,7 @@ app.post('/api/employees', authMiddleware, async (req: any, res) => {
         startTime: startTime || "08:00",
         lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : 60,
         phone: phone || "",
+        isExternal: !!req.body.isExternal,
         schedules: schedules ? {
           create: schedules.map((s: any) => ({
             dayOfWeek: s.dayOfWeek,
@@ -688,6 +690,7 @@ app.patch('/api/employees/:id', authMiddleware, async (req: any, res) => {
         startTime: startTime || undefined,
         lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : undefined,
         phone: phone,
+        isExternal: req.body.isExternal !== undefined ? !!req.body.isExternal : undefined,
         schedules: schedules ? {
           deleteMany: {},
           create: schedules.map((s: any) => ({
@@ -741,6 +744,55 @@ app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
 });
 
 
+app.post('/api/employees/bulk', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  const { employees, actorName } = req.body;
+
+  if (!Array.isArray(employees)) {
+    return res.status(400).json({ error: "Formato inválido. Esperado um array de funcionários." });
+  }
+
+  try {
+    const results = [];
+    for (const emp of employees) {
+      const { name, email, position, role, workload, startTime, lunchDuration, phone, isExternal } = emp;
+      
+      try {
+        const existing = await prisma.employee.findUnique({ where: { email } });
+        if (existing) {
+          results.push({ email, status: "error", message: "E-mail já cadastrado" });
+          continue;
+        }
+
+        const created = await prisma.employee.create({
+          data: {
+            companyId,
+            name,
+            email,
+            position,
+            role: role || 'COLABORADOR',
+            workload: workload ? parseFloat(String(workload)) : 8.0,
+            startTime: startTime || "08:00",
+            lunchDuration: lunchDuration ? parseInt(String(lunchDuration)) : 60,
+            phone: phone || "",
+            isExternal: !!isExternal
+          }
+        });
+        results.push({ email, status: "success", id: created.id });
+      } catch (err: any) {
+        results.push({ email, status: "error", message: err.message });
+      }
+    }
+
+    await createAuditLog(companyId, 'CRIOU_FUNCIONARIOS_EM_MASSA', 'Employee', actorName || 'Gestor', { count: results.filter(r => r.status === 'success').length });
+    
+    res.json({ results });
+  } catch (e: any) {
+    res.status(500).json({ error: "Erro no processamento em massa", details: e.message });
+  }
+});
+
+
 // ==========================================
 // LÓGICA DE PONTO (RECONHECIMENTO FACIAL)
 // ==========================================
@@ -765,48 +817,13 @@ app.post('/api/checkin', async (req: any, res) => {
     const allowedRadius = settings.find(s => s.key === 'ALLOWED_RADIUS_METERS')?.value;
 
 
-    // 2. VALIDAÇÃO DE IP (Opcional, se configurado)
-    const clientIp = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || "").split(',')[0].trim();
-    const cleanIp = clientIp.replace(/^.*:/, '');
-    
-    console.log(`🌐 TENTATIVA DE PONTO - IP: ${cleanIp}`);
-
-    if (allowedIp && allowedIp.trim() !== "") {
-      if (cleanIp !== allowedIp.trim()) {
-        console.warn(`🚫 BLOQUEIO IP: Tentativa de ${cleanIp} mas o permitido é ${allowedIp}`);
-        return res.status(403).json({ error: "Rede não autorizada. Conecte-se ao Wi-Fi da empresa." });
-      }
-    }
-
-    // 3. VALIDAÇÃO DE GEOLOCALIZAÇÃO (Opcional, se configurado)
-    if (companyLat && companyLong && allowedRadius) {
-      if (!latitude || !longitude) {
-        return res.status(400).json({ error: "Localização necessária para bater ponto." });
-      }
-
-      const distance = calculateDistance(
-        parseFloat(companyLat), 
-        parseFloat(companyLong), 
-        latitude, 
-        longitude
-      );
-
-      if (distance > parseFloat(allowedRadius)) {
-        console.warn(`🚫 BLOQUEIO GPS: Distância de ${distance.toFixed(0)}m excede o limite de ${allowedRadius}m`);
-        return res.status(403).json({ error: "Você está fora do local permitido para bater ponto." });
-      }
-    }
-
-
-    // 4. BIOMETRIA FACIAL (FILTRADA POR EMPRESA)
-
     // Busca apenas funcionários DAQUELA empresa com biometria cadastrada
-    const employees = await prisma.employee.findMany({
+    const dbEmployees = await prisma.employee.findMany({
       where: { companyId, faceDescriptor: { not: null } }
     });
 
 
-    console.log(`📋 Total de rostos carregados do banco: ${employees.length}`);
+    console.log(`📋 Total de rostos carregados do banco: ${dbEmployees.length}`);
 
     let bestMatch: any = null;
     let minDistanceFound = 2.0; 
@@ -815,11 +832,11 @@ app.post('/api/checkin', async (req: any, res) => {
     console.log("--- COMPARAÇÃO DE DADOS ---");
     console.log("AMOSTRA KIOSK (3 primeiros):", faceDescriptor?.slice(0, 3));
 
-    for (const emp of employees) {
+    for (const emp of dbEmployees) {
       try {
         const savedDescriptor = JSON.parse(emp.faceDescriptor!);
         
-        if (emp === employees[0]) {
+        if (emp === dbEmployees[0]) {
            console.log(`AMOSTRA BANCO (${emp.name}):`, savedDescriptor?.slice(0, 3));
         }
         
@@ -841,6 +858,41 @@ app.post('/api/checkin', async (req: any, res) => {
       return res.status(404).json({ error: "Rosto não cadastrado" });
     }
 
+    // 5. VALIDAÇÕES DE SEGURANÇA (SEGMENTADAS POR TIPO DE COLABORADOR)
+    // Se o colaborador NÃO for externo, aplicamos as travas de IP e GPS
+    if (!bestMatch.isExternal) {
+      // VALIDAÇÃO DE IP
+      if (allowedIp && allowedIp.trim() !== "") {
+        if (cleanIp !== allowedIp.trim()) {
+          console.warn(`🚫 BLOQUEIO IP: Tentativa de ${cleanIp} mas o permitido é ${allowedIp}`);
+          return res.status(403).json({ error: "Rede não autorizada. Conecte-se ao Wi-Fi da empresa." });
+        }
+      }
+
+      // VALIDAÇÃO DE GEOLOCALIZAÇÃO
+      if (companyLat && companyLong && allowedRadius) {
+        if (!latitude || !longitude) {
+          return res.status(400).json({ error: "Localização necessária para bater ponto." });
+        }
+
+        const distance = calculateDistance(
+          parseFloat(companyLat), 
+          parseFloat(companyLong), 
+          latitude, 
+          longitude
+        );
+
+        if (distance > parseFloat(allowedRadius)) {
+          console.warn(`🚫 BLOQUEIO GPS: Distância de ${distance.toFixed(0)}m excede o limite de ${allowedRadius}m`);
+          return res.status(403).json({ error: "Você está fora do local permitido para bater ponto." });
+        }
+      }
+    } else {
+      console.log(`✅ COLABORADOR EXTERNO: Ignorando travas de rede/GPS para ${bestMatch.name}`);
+    }
+
+
+    // 6. REGISTRO DO PONTO
     // Verifica registros do dia da batida
     const punchTime = timestamp ? new Date(timestamp) : new Date();
     const startOfDay = new Date(punchTime);
@@ -857,15 +909,14 @@ app.post('/api/checkin', async (req: any, res) => {
       orderBy: { timestamp: 'asc' }
     });
 
-    // TRAVA ANTI-DUPLICIDADE: Se houve uma batida nos últimos 2 minutos, ignora
+    // TRAVA ANTI-DUPLICIDADE: Se houve uma batida nos últimos 20 segundos, ignora
     if (logsToday.length > 0) {
       const lastPunch = logsToday[logsToday.length - 1].timestamp;
       const diffMs = Math.abs(punchTime.getTime() - lastPunch.getTime());
-      if (diffMs < 1 * 20 * 1000) {
+      if (diffMs < 20 * 1000) {
         return res.status(403).json({ error: "Aguarde 20 segundos entre as batidas." });
       }
     }
-
 
     if (logsToday.length >= 4) {
       return res.status(403).json({ error: `${bestMatch.name}, você já bateu todos os pontos hoje!` });

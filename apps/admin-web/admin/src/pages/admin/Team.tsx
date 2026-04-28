@@ -12,10 +12,12 @@ import {
   Edit2,
   X,
   Phone,
-  Calendar
+  Calendar,
+  FileSpreadsheet
 } from "lucide-react";
 
 import { API_URL, getActorName, fetchApi } from "../../config";
+import AdminMassRegister from "../../components/AdminMassRegister";
 
 
 interface WeeklySchedule {
@@ -36,6 +38,7 @@ interface Employee {
   lunchDuration: number;
   phone: string | null;
   faceDescriptor: string | null;
+  isExternal: boolean;
   schedules?: WeeklySchedule[];
 }
 
@@ -51,9 +54,11 @@ export default function TeamAdmin() {
   const [startTime, setStartTime] = useState("08:00");
   const [lunchDuration, setLunchDuration] = useState("60");
   const [phone, setPhone] = useState("");
+  const [isExternal, setIsExternal] = useState(false);
   const [schedules, setSchedules] = useState<WeeklySchedule[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isScheduleExpanded, setIsScheduleExpanded] = useState(false);
+  const [showMassRegister, setShowMassRegister] = useState(false);
 
   const daysOfWeek = [
     { id: 1, name: "Segunda-feira" },
@@ -119,6 +124,7 @@ export default function TeamAdmin() {
     setStartTime("08:00");
     setLunchDuration("60");
     setPhone("");
+    setIsExternal(false);
     setSchedules([]);
     setEditingId(null);
     setIsScheduleExpanded(false);
@@ -134,6 +140,7 @@ export default function TeamAdmin() {
     setStartTime(member.startTime);
     setLunchDuration(member.lunchDuration.toString());
     setPhone(member.phone || "");
+    setIsExternal(member.isExternal);
     setSchedules(member.schedules || []);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -154,6 +161,7 @@ export default function TeamAdmin() {
       startTime,
       lunchDuration: parseInt(lunchDuration),
       phone,
+      isExternal,
       schedules,
       actorName: getActorName()
     };
@@ -291,6 +299,16 @@ export default function TeamAdmin() {
               </div>
             </div>
 
+            <div className="flex items-center gap-3 p-4 bg-slate-900/30 rounded-xl border border-slate-700 hover:border-[#03DAC6]/20 transition-all cursor-pointer select-none" onClick={() => setIsExternal(!isExternal)}>
+              <div className={`w-10 h-6 rounded-full p-1 transition-all ${isExternal ? 'bg-[#03DAC6]' : 'bg-slate-700'}`}>
+                <div className={`w-4 h-4 bg-white rounded-full transition-all ${isExternal ? 'translate-x-4' : 'translate-x-0'}`} />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-xs font-bold text-white uppercase tracking-wider">Trabalho Externo</span>
+                <span className="text-[10px] text-slate-500">Libera bater ponto fora da empresa</span>
+              </div>
+            </div>
+
             {/* ESCALA SEMANAL (RECOLHÍVEL) */}
             <div className="pt-4 border-t border-slate-700/50">
               <button
@@ -390,13 +408,25 @@ export default function TeamAdmin() {
         <div className="xl:col-span-2 bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2rem] p-8 shadow-xl">
           <div className="flex items-center justify-between mb-8 pb-6 border-b border-slate-700/50">
             <div className="flex items-center gap-3">
-              <Users className="w-6 h-6 text-indigo-400" />
-              <h2 className="text-xl font-bold text-white">Equipe Ativa</h2>
+              <button
+                onClick={() => setShowMassRegister(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 rounded-xl text-xs font-bold transition-all"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                IMPORTAR EXCEL
+              </button>
+              <span className="px-4 py-1.5 bg-slate-900 border border-slate-700 rounded-full text-sm font-bold text-slate-300">
+                {team.length} membros
+              </span>
             </div>
-            <span className="px-4 py-1.5 bg-slate-900 border border-slate-700 rounded-full text-sm font-bold text-slate-300">
-              {team.length} membros
-            </span>
           </div>
+
+          {showMassRegister && (
+            <AdminMassRegister 
+              onClose={() => setShowMassRegister(false)}
+              onSuccess={() => fetchTeam()}
+            />
+          )}
 
           <div className="grid grid-cols-1 gap-4">
             {team.map((member) => (
@@ -431,6 +461,11 @@ export default function TeamAdmin() {
                        }`}>
                          {member.role}
                        </span>
+                       {member.isExternal && (
+                         <span className="text-[9px] font-black px-2.5 py-1 rounded-md uppercase tracking-widest bg-amber-500/10 text-amber-400 border-amber-500/20 border">
+                           Externo
+                         </span>
+                       )}
                     </div>
                   </div>
                 </div>

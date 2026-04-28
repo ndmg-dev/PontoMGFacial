@@ -36,6 +36,7 @@ model Employee {
   startTime      String    @default("08:00")
   lunchDuration  Int       @default(60)
   faceDescriptor String?
+  isExternal     Boolean   @default(false)
   createdAt      DateTime  @default(now())
   
   timeLogs       TimeLog[]
