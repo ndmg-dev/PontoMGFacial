@@ -26,6 +26,7 @@ export default function BioRegister() {
   // Instância do Human AI
   const human = useMemo(() => new Human({
     modelBasePath: "/models/human",
+    backend: "webgl",
     face: {
       enabled: true,
       detector: { modelPath: "blazeface-back.json" },
@@ -38,6 +39,7 @@ export default function BioRegister() {
     hand: { enabled: false },
     object: { enabled: false },
     gesture: { enabled: false },
+    segmentation: { enabled: false },
   }), []);
 
   // Carrega modelos do Human

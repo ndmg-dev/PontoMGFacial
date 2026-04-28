@@ -44,6 +44,7 @@ export default function AdminFaceRegister() {
   // Instância do Human AI
   const human = useMemo(() => new Human({
     modelBasePath: "/models/human",
+    backend: "webgl",
     face: {
       enabled: true,
       detector: { modelPath: "blazeface-back.json" },
@@ -56,6 +57,7 @@ export default function AdminFaceRegister() {
     hand: { enabled: false },
     object: { enabled: false },
     gesture: { enabled: false },
+    segmentation: { enabled: false },
   }), []);
 
   // 1. CARREGAR DADOS E MODELOS

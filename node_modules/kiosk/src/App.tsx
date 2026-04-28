@@ -38,9 +38,10 @@ export default function Kiosk() {
   }, []);
 
 
-  // Instância do Human (Memoizada para evitar recriações)
+  // Instância do Human AI
   const human = useMemo(() => new Human({
     modelBasePath: "/models/human",
+    backend: "webgl",
     face: {
       enabled: true,
       detector: { modelPath: "blazeface-back.json" },
@@ -53,6 +54,7 @@ export default function Kiosk() {
     hand: { enabled: false },
     object: { enabled: false },
     gesture: { enabled: false },
+    segmentation: { enabled: false },
   }), []);
 
   // Carrega os modelos do Human

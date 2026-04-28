@@ -38,6 +38,7 @@ export default function App() {
   // Instância do Human AI
   const human = useMemo(() => new Human({
     modelBasePath: "/models/human",
+    backend: "webgl", // Força WebGL (mais estável que WebGPU para biometria)
     face: {
       enabled: true,
       detector: { modelPath: "blazeface-back.json" },
@@ -50,6 +51,7 @@ export default function App() {
     hand: { enabled: false },
     object: { enabled: false },
     gesture: { enabled: false },
+    segmentation: { enabled: false },
   }), []);
 
   // 2. CARREGAR MODELOS DA IA
