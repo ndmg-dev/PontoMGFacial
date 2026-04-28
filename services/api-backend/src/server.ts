@@ -858,6 +858,12 @@ app.post('/api/checkin', async (req: any, res) => {
       return res.status(404).json({ error: "Rosto não cadastrado" });
     }
 
+    // 2. OBTENÇÃO DO IP DO CLIENTE
+    const clientIp = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || "").split(',')[0].trim();
+    const cleanIp = clientIp.replace(/^.*:/, '');
+    
+    console.log(`🌐 TENTATIVA DE PONTO - IP: ${cleanIp}`);
+
     // 5. VALIDAÇÕES DE SEGURANÇA (SEGMENTADAS POR TIPO DE COLABORADOR)
     // Se o colaborador NÃO for externo, aplicamos as travas de IP e GPS
     if (!bestMatch.isExternal) {
