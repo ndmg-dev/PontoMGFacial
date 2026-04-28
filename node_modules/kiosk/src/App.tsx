@@ -45,9 +45,6 @@ export default function Kiosk() {
       backend: "webgl",
       async: true,
       softwareKernels: true,
-      flags: {
-        WEBGL_VERSION: 2,
-      },
       filter: { enabled: true, equalization: false, flip: false },
       face: {
         enabled: true,
@@ -73,7 +70,10 @@ export default function Kiosk() {
   useEffect(() => {
     const loadModels = async () => {
       try {
-        await human.init();
+        // Tenta forçar o backend diretamente no TFJS interno do Human
+        if (human.tf && human.tf.setBackend) {
+          await human.tf.setBackend('webgl');
+        }
         await human.load();
         await human.warmup(); // Pré-aquece para primeira detecção ser rápida
         setModelsLoaded(true);

@@ -41,9 +41,6 @@ export default function App() {
     backend: "webgl", // Força WebGL (mais estável que WebGPU para biometria)
     async: true,
     softwareKernels: true,
-    flags: {
-      WEBGL_VERSION: 2,
-    },
     face: {
       enabled: true,
       detector: { modelPath: "blazeface-back.json" },
@@ -63,7 +60,9 @@ export default function App() {
   useEffect(() => {
     const loadModels = async () => {
       try {
-        await human.init();
+        if (human.tf && human.tf.setBackend) {
+          await human.tf.setBackend('webgl');
+        }
         await human.load();
         await human.warmup();
         setIsModelsLoaded(true);

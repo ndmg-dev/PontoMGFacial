@@ -30,9 +30,6 @@ export default function BioRegister() {
       backend: "webgl",
       async: true,
       softwareKernels: true,
-      flags: {
-        WEBGL_VERSION: 2,
-      },
       filter: { enabled: true, equalization: false, flip: false },
       face: {
         enabled: true,
@@ -58,7 +55,9 @@ export default function BioRegister() {
   useEffect(() => {
     const loadModels = async () => {
       try {
-        await human.init();
+        if (human.tf && human.tf.setBackend) {
+          await human.tf.setBackend('webgl');
+        }
         await human.load();
         await human.warmup();
         setModelsLoaded(true);
