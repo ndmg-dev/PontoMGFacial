@@ -65,7 +65,7 @@ export default function AdminFaceRegister() {
     });
     
     // Força a desativação do WebGPU para evitar o erro 'y.find'
-    h.env.webgpu = false;
+    (h.env as any).webgpu = false;
     return h;
   }, []);
 
