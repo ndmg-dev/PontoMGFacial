@@ -64,6 +64,7 @@ export default function App() {
   useEffect(() => {
     const loadModels = async () => {
       try {
+        await human.init();
         await human.load();
         await human.warmup();
         setIsModelsLoaded(true);

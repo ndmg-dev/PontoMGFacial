@@ -74,6 +74,7 @@ export default function Kiosk() {
   useEffect(() => {
     const loadModels = async () => {
       try {
+        await human.init();
         await human.load();
         await human.warmup(); // Pré-aquece para primeira detecção ser rápida
         setModelsLoaded(true);

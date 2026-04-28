@@ -59,6 +59,7 @@ export default function BioRegister() {
   useEffect(() => {
     const loadModels = async () => {
       try {
+        await human.init();
         await human.load();
         await human.warmup();
         setModelsLoaded(true);

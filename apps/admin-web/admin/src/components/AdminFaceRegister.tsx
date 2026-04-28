@@ -79,6 +79,7 @@ export default function AdminFaceRegister() {
 
     const loadModels = async () => {
       try {
+        await human.init();
         await human.load();
         await human.warmup();
         setIsModelsLoaded(true);
