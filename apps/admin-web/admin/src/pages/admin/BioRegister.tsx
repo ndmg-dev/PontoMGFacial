@@ -31,7 +31,6 @@ export default function BioRegister() {
       async: true,
       softwareKernels: true,
       flags: {
-        HAS_WEBGPU: false,
         WEBGL_VERSION: 2,
       },
       filter: { enabled: true, equalization: false, flip: false },

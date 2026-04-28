@@ -42,7 +42,6 @@ export default function App() {
     async: true,
     softwareKernels: true,
     flags: {
-      HAS_WEBGPU: false,
       WEBGL_VERSION: 2,
     },
     face: {
