@@ -28,6 +28,12 @@ export default function BioRegister() {
     const h = new Human({
       modelBasePath: "/models/human",
       backend: "webgl",
+      async: true,
+      softwareKernels: true,
+      flags: {
+        HAS_WEBGPU: false,
+        WEBGL_VERSION: 2,
+      },
       filter: { enabled: true, equalization: false, flip: false },
       face: {
         enabled: true,
@@ -46,8 +52,6 @@ export default function BioRegister() {
       segmentation: { enabled: false },
     });
     
-    // Força a desativação do WebGPU para evitar o erro 'y.find'
-    (h.env as any).webgpu = false;
     return h;
   }, []);
 

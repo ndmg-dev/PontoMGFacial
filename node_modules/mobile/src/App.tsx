@@ -39,6 +39,12 @@ export default function App() {
   const human = useMemo(() => new Human({
     modelBasePath: "/models/human",
     backend: "webgl", // Força WebGL (mais estável que WebGPU para biometria)
+    async: true,
+    softwareKernels: true,
+    flags: {
+      HAS_WEBGPU: false,
+      WEBGL_VERSION: 2,
+    },
     face: {
       enabled: true,
       detector: { modelPath: "blazeface-back.json" },
