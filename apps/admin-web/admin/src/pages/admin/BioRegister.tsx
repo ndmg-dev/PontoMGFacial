@@ -23,24 +23,33 @@ export default function BioRegister() {
   // Referência para o elemento de vídeo HTML
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Instância do Human AI
-  const human = useMemo(() => new Human({
-    modelBasePath: "/models/human",
-    backend: "webgl",
-    face: {
-      enabled: true,
-      detector: { modelPath: "blazeface-back.json" },
-      mesh: { enabled: false },
-      iris: { enabled: false },
-      description: { enabled: true, modelPath: "mobilefacenet.json" },
-      emotion: { enabled: false },
-    },
-    body: { enabled: false },
-    hand: { enabled: false },
-    object: { enabled: false },
-    gesture: { enabled: false },
-    segmentation: { enabled: false },
-  }), []);
+  // Instância do Human AI com configurações otimizadas para baixo custo
+  const human = useMemo(() => {
+    const h = new Human({
+      modelBasePath: "/models/human",
+      backend: "webgl",
+      filter: { enabled: true, equalization: false, flip: false },
+      face: {
+        enabled: true,
+        detector: { rotation: false, modelPath: "blazeface-back.json" },
+        mesh: { enabled: false },
+        iris: { enabled: false },
+        description: { enabled: true, modelPath: "mobilefacenet.json" },
+        emotion: { enabled: false },
+        antispoof: { enabled: false },
+        liveness: { enabled: false },
+      },
+      body: { enabled: false },
+      hand: { enabled: false },
+      object: { enabled: false },
+      gesture: { enabled: false },
+      segmentation: { enabled: false },
+    });
+    
+    // Força a desativação do WebGPU para evitar o erro 'y.find'
+    h.env.webgpu = false;
+    return h;
+  }, []);
 
   // Carrega modelos do Human
   useEffect(() => {
