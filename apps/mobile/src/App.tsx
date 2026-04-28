@@ -182,13 +182,18 @@ export default function App() {
     const detectionLoop = async () => {
       if (!isMounted) return;
 
-      if (isCameraActive && !isProcessing && !identifiedUser) {
+      // SÓ EXECUTA SE: Câmera ativa, Modelos carregados, Não estiver processando e não houver usuário identificado
+      if (isModelsLoaded && isCameraActive && !isProcessing && !identifiedUser) {
         if (videoRef.current && videoRef.current.videoWidth > 0) {
           try {
             const result = await human.detect(videoRef.current);
 
-            if (result.face && result.face.length > 0) {
-              await handleRecognition(result.face[0].embedding as any);
+            // Verificação ultra-segura do resultado
+            if (result && Array.isArray(result.face) && result.face.length > 0) {
+              const face = result.face[0];
+              if (face.embedding) {
+                await handleRecognition(face.embedding as any);
+              }
             }
           } catch (e) {
             console.warn("Frame ignorado:", e);
@@ -196,7 +201,8 @@ export default function App() {
         }
       }
       
-      timeoutId = setTimeout(detectionLoop, 400);
+      // Ajustado para 500ms para dar mais fôlego ao processador mobile
+      timeoutId = setTimeout(detectionLoop, 500);
     };
 
     detectionLoop();
@@ -205,7 +211,7 @@ export default function App() {
       isMounted = false;
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [isCameraActive, isProcessing, identifiedUser, human]);
+  }, [isCameraActive, isProcessing, identifiedUser, human, isModelsLoaded]);
 
   return (
     <div

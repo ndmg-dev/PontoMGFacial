@@ -295,9 +295,13 @@ export default function Kiosk() {
           try {
             const result = await human.detect(videoRef.current);
 
-            if (result.face && result.face.length > 0) {
-              // result.face[0].embedding é o equivalente ao descriptor de 128d
-              await handleRecognition(result.face[0].embedding as any);
+            // Verificação ultra-segura do resultado
+            if (result && Array.isArray(result.face) && result.face.length > 0) {
+              const face = result.face[0];
+              if (face.embedding) {
+                // result.face[0].embedding é o equivalente ao descriptor de 128d
+                await handleRecognition(face.embedding as any);
+              }
             }
           } catch (e) {
             console.warn("Frame ignorado:", e);

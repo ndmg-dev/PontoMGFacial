@@ -154,13 +154,20 @@ export default function AdminFaceRegister() {
 
     const result = await human.detect(videoRef.current);
 
-    if (!result.face || result.face.length === 0) {
+    if (!result || !Array.isArray(result.face) || result.face.length === 0) {
       setStatus("Rosto não detectado. Tente novamente.");
       setIsProcessing(false);
       return;
     }
 
-    const faceDescriptorArray = Array.from(result.face[0].embedding as any);
+    const face = result.face[0];
+    if (!face.embedding) {
+      setStatus("Falha ao gerar mapa facial. Tente novamente.");
+      setIsProcessing(false);
+      return;
+    }
+
+    const faceDescriptorArray = Array.from(face.embedding as any);
 
     try {
       setStatus("Salvando biometria...");

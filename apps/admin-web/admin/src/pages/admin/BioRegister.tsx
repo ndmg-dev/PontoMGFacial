@@ -110,15 +110,22 @@ export default function BioRegister() {
     try {
       const result = await human.detect(videoRef.current);
 
-      if (!result.face || result.face.length === 0) {
+      if (!result || !Array.isArray(result.face) || result.face.length === 0) {
         alert("Rosto não detectado. Posicione-se melhor e tente novamente.");
+        setIsScanning(false);
+        return;
+      }
+
+      const face = result.face[0];
+      if (!face.embedding) {
+        alert("Falha ao gerar mapa facial. Tente novamente.");
         setIsScanning(false);
         return;
       }
 
       const res = await fetchApi(`/api/employees/${selectedUserId}/face`, {
         method: "PATCH",
-        body: JSON.stringify({ faceDescriptor: Array.from(result.face[0].embedding as any) }),
+        body: JSON.stringify({ faceDescriptor: Array.from(face.embedding as any) }),
       });
 
       if (res.ok) {
