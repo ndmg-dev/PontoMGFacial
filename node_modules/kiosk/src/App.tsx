@@ -73,6 +73,7 @@ export default function Kiosk() {
         // Tenta forçar o backend diretamente no TFJS interno do Human
         if (human.tf && human.tf.setBackend) {
           await human.tf.setBackend('webgl');
+          await (human.tf as any).ready();
         }
         await human.load();
         await human.warmup(); // Pré-aquece para primeira detecção ser rápida

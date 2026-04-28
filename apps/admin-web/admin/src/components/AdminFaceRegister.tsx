@@ -77,6 +77,7 @@ export default function AdminFaceRegister() {
       try {
         if (human.tf && human.tf.setBackend) {
           await human.tf.setBackend('webgl');
+          await (human.tf as any).ready();
         }
         await human.load();
         await human.warmup();
