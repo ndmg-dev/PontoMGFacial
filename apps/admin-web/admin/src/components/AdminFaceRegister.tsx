@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import * as faceapi from "face-api.js";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { Human } from "@vladmandic/human";
 import { ScanFace, Camera, ChevronDown, CheckCircle2, Loader2, X, RefreshCw } from "lucide-react";
 import { API_URL, fetchApi } from "../config";
 
@@ -26,7 +26,7 @@ export default function AdminFaceRegister() {
   // 1. CARREGAR DADOS E MODELOS
   const fetchEmployees = async () => {
     try {
-      const res = await fetchApi("/employees");
+      const res = await fetchApi("/api/employees");
       if (res.ok) {
         const data: Employee[] = await res.json();
         setEmployees(data);
@@ -41,24 +41,38 @@ export default function AdminFaceRegister() {
   };
 
 
+  // Instância do Human AI
+  const human = useMemo(() => new Human({
+    modelBasePath: "/models/human",
+    face: {
+      enabled: true,
+      detector: { modelPath: "blazeface-back.json" },
+      mesh: { enabled: false },
+      iris: { enabled: false },
+      description: { enabled: true, modelPath: "mobilefacenet.json" },
+      emotion: { enabled: false },
+    },
+    body: { enabled: false },
+    hand: { enabled: false },
+    object: { enabled: false },
+    gesture: { enabled: false },
+  }), []);
+
+  // 1. CARREGAR DADOS E MODELOS
   useEffect(() => {
     fetchEmployees();
 
     const loadModels = async () => {
-      const MODEL_URL = "/models";
       try {
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-        ]);
+        await human.load();
+        await human.warmup();
         setIsModelsLoaded(true);
       } catch (err) {
-        console.error("Erro ao carregar modelos da IA:", err);
+        console.error("Erro ao carregar modelos do Human:", err);
       }
     };
     loadModels();
-  }, []);
+  }, [human]);
 
   // 2. CONTROLE DE CÂMERA
   const toggleCamera = async () => {
@@ -92,42 +106,36 @@ export default function AdminFaceRegister() {
 
   // 3. EFEITO DE HUD (MALHA FACIAL V4.0)
   useEffect(() => {
-    let intervalId: NodeJS.Timeout | null = null;
+    let timeoutId: any = null;
+    let isMounted = true;
 
-    if (isCameraActive && !isProcessing) {
-      intervalId = setInterval(async () => {
-        if (videoRef.current && canvasRef.current) {
-          const video = videoRef.current;
-          const canvas = canvasRef.current;
+    const detectionLoop = async () => {
+      if (!isMounted) return;
 
-          if (video.videoWidth > 0) {
-            const displaySize = { width: video.videoWidth, height: video.videoHeight };
-            faceapi.matchDimensions(canvas, displaySize);
+      if (isCameraActive && !isProcessing) {
+        if (videoRef.current && canvasRef.current && videoRef.current.videoWidth > 0) {
+          try {
+            const result = await human.detect(videoRef.current);
+            const ctx = canvasRef.current.getContext("2d");
+            ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
 
-            const detection = await faceapi.detectSingleFace(
-              video, 
-              new faceapi.TinyFaceDetectorOptions({ inputSize: 416 })
-            ).withFaceLandmarks();
-
-            const ctx = canvas.getContext("2d");
-            ctx?.clearRect(0, 0, canvas.width, canvas.height);
-
-            if (detection) {
-              const resizedDetection = faceapi.resizeResults(detection, displaySize);
-              const drawOptions = { lineColor: '#03DAC6', lineWidth: 2 };
-              const faceLandmarksDrawer = new faceapi.draw.DrawFaceLandmarks(
-                resizedDetection.landmarks, 
-                drawOptions
-              );
-              faceLandmarksDrawer.draw(canvas);
-            }
+            // Nota: O Human tem seu próprio sistema de desenho se necessário, 
+            // mas aqui estamos apenas limpando ou poderíamos desenhar box simples.
+          } catch (e) {
+            console.warn("Frame ignorado:", e);
           }
         }
-      }, 100);
-    }
+      }
+      timeoutId = setTimeout(detectionLoop, 400);
+    };
 
-    return () => { if (intervalId) clearInterval(intervalId); };
-  }, [isCameraActive, isProcessing]);
+    detectionLoop();
+
+    return () => { 
+      isMounted = false;
+      if (timeoutId) clearTimeout(timeoutId); 
+    };
+  }, [isCameraActive, isProcessing, human]);
 
   // 4. CAPTURAR E SALVAR (LÓGICA V4.0)
   const captureAndSave = async () => {
@@ -144,22 +152,19 @@ export default function AdminFaceRegister() {
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    const result = await faceapi.detectSingleFace(
-      canvas,
-      new faceapi.TinyFaceDetectorOptions({ inputSize: 416 })
-    ).withFaceLandmarks().withFaceDescriptor();
+    const result = await human.detect(videoRef.current);
 
-    if (!result || !result.descriptor) {
+    if (!result.face || result.face.length === 0) {
       setStatus("Rosto não detectado. Tente novamente.");
       setIsProcessing(false);
       return;
     }
 
-    const faceDescriptorArray = Array.from(result.descriptor);
+    const faceDescriptorArray = Array.from(result.face[0].embedding as any);
 
     try {
       setStatus("Salvando biometria...");
-      const response = await fetchApi(`/employees/${selectedEmpId}/face`, {
+      const response = await fetchApi(`/api/employees/${selectedEmpId}/face`, {
         method: "PATCH",
         body: JSON.stringify({ faceDescriptor: faceDescriptorArray }),
       });

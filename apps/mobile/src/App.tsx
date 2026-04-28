@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import * as faceapi from "face-api.js";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { Human } from "@vladmandic/human";
 import { CheckCircle, Camera, X, ScanFace } from "lucide-react";
 import { PontoTheme } from "./theme";
 import { useSecurity } from "./hooks/useSecurity";
@@ -35,25 +35,38 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  // Instância do Human AI
+  const human = useMemo(() => new Human({
+    modelBasePath: "/models/human",
+    face: {
+      enabled: true,
+      detector: { modelPath: "blazeface-back.json" },
+      mesh: { enabled: false },
+      iris: { enabled: false },
+      description: { enabled: true, modelPath: "mobilefacenet.json" },
+      emotion: { enabled: false },
+    },
+    body: { enabled: false },
+    hand: { enabled: false },
+    object: { enabled: false },
+    gesture: { enabled: false },
+  }), []);
+
   // 2. CARREGAR MODELOS DA IA
   useEffect(() => {
     const loadModels = async () => {
       try {
-        const MODEL_URL = "/models";
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-        ]);
+        await human.load();
+        await human.warmup();
         setIsModelsLoaded(true);
         setStatus("Toque para iniciar");
       } catch (err) {
-        console.error("Erro na IA:", err);
+        console.error("Erro na IA do Human:", err);
         setStatus("Erro ao carregar IA");
       }
     };
     loadModels();
-  }, []);
+  }, [human]);
 
   // 3. CONTROLE DA CÂMERA
   const startCamera = async () => {
@@ -163,54 +176,36 @@ export default function App() {
 
   // LOOP DE DETECÇÃO (HUD)
   useEffect(() => {
-    let intervalId: NodeJS.Timeout | null = null;
-    if (isCameraActive && !isProcessing && !identifiedUser) {
-      intervalId = setInterval(async () => {
-        if (
-          videoRef.current &&
-          canvasRef.current &&
-          videoRef.current.videoWidth > 0
-        ) {
-          const displaySize = {
-            width: videoRef.current.videoWidth,
-            height: videoRef.current.videoHeight,
-          };
-          faceapi.matchDimensions(canvasRef.current, displaySize);
+    let timeoutId: any = null;
+    let isMounted = true;
 
-          const detection = await faceapi
-            .detectSingleFace(
-              videoRef.current,
-              new faceapi.TinyFaceDetectorOptions(),
-            )
-            .withFaceLandmarks()
-            .withFaceDescriptor();
+    const detectionLoop = async () => {
+      if (!isMounted) return;
 
-          const ctx = canvasRef.current.getContext("2d");
-          ctx?.clearRect(
-            0,
-            0,
-            canvasRef.current.width,
-            canvasRef.current.height,
-          );
+      if (isCameraActive && !isProcessing && !identifiedUser) {
+        if (videoRef.current && videoRef.current.videoWidth > 0) {
+          try {
+            const result = await human.detect(videoRef.current);
 
-          if (detection) {
-            // Desenho dos landmarks com tipagem corrigida
-            const resized = faceapi.resizeResults(detection, displaySize);
-            new faceapi.draw.DrawFaceLandmarks(resized.landmarks, {
-              lineColor: "#ef4444",
-              lineWidth: 2,
-            }).draw(canvasRef.current);
-
-            // Tenta reconhecer automaticamente
-            handleRecognition(detection.descriptor);
+            if (result.face && result.face.length > 0) {
+              await handleRecognition(result.face[0].embedding as any);
+            }
+          } catch (e) {
+            console.warn("Frame ignorado:", e);
           }
         }
-      }, 200);
-    }
-    return () => {
-      if (intervalId) clearInterval(intervalId);
+      }
+      
+      timeoutId = setTimeout(detectionLoop, 400);
     };
-  }, [isCameraActive, isProcessing, identifiedUser]);
+
+    detectionLoop();
+
+    return () => {
+      isMounted = false;
+      if (timeoutId) clearTimeout(timeoutId);
+    };
+  }, [isCameraActive, isProcessing, identifiedUser, human]);
 
   return (
     <div

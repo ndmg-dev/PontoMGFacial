@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { ScanFace, Camera, ChevronDown, CheckCircle2, Loader2 } from "lucide-react";
-import * as faceapi from "face-api.js";
+import { Human } from "@vladmandic/human";
 
 import { API_URL, fetchApi } from "../../config";
 
@@ -23,29 +23,42 @@ export default function BioRegister() {
   // Referência para o elemento de vídeo HTML
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Carrega modelos do face-api
+  // Instância do Human AI
+  const human = useMemo(() => new Human({
+    modelBasePath: "/models/human",
+    face: {
+      enabled: true,
+      detector: { modelPath: "blazeface-back.json" },
+      mesh: { enabled: false },
+      iris: { enabled: false },
+      description: { enabled: true, modelPath: "mobilefacenet.json" },
+      emotion: { enabled: false },
+    },
+    body: { enabled: false },
+    hand: { enabled: false },
+    object: { enabled: false },
+    gesture: { enabled: false },
+  }), []);
+
+  // Carrega modelos do Human
   useEffect(() => {
     const loadModels = async () => {
       try {
-        const MODEL_URL = "/models";
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-        ]);
+        await human.load();
+        await human.warmup();
         setModelsLoaded(true);
       } catch (err) {
-        console.error("Erro ao carregar modelos:", err);
+        console.error("Erro ao carregar modelos do Human:", err);
       }
     };
     loadModels();
-  }, []);
+  }, [human]);
 
   // Busca funcionários
   useEffect(() => {
     const fetchEmployees = async () => {
       try {
-        const res = await fetchApi("/employees");
+        const res = await fetchApi("/api/employees");
         const data: Employee[] = await res.json();
         const withoutFace = data.filter(emp => !emp.faceDescriptor);
         setEmployees(withoutFace);
@@ -95,20 +108,17 @@ export default function BioRegister() {
     setIsScanning(true);
 
     try {
-      const detection = await faceapi
-        .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
-        .withFaceLandmarks()
-        .withFaceDescriptor();
+      const result = await human.detect(videoRef.current);
 
-      if (!detection) {
+      if (!result.face || result.face.length === 0) {
         alert("Rosto não detectado. Posicione-se melhor e tente novamente.");
         setIsScanning(false);
         return;
       }
 
-      const res = await fetchApi(`/employees/${selectedUserId}/face`, {
+      const res = await fetchApi(`/api/employees/${selectedUserId}/face`, {
         method: "PATCH",
-        body: JSON.stringify({ faceDescriptor: Array.from(detection.descriptor) }),
+        body: JSON.stringify({ faceDescriptor: Array.from(result.face[0].embedding as any) }),
       });
 
       if (res.ok) {
