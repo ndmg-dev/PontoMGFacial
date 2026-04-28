@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useMemo } from "react";
-import { Human } from "@vladmandic/human";
+import { useState, useEffect, useRef } from "react";
+import * as faceapi from "face-api.js";
 import { CheckCircle, Camera, X, ScanFace } from "lucide-react";
 import { PontoTheme } from "./theme";
 import { useSecurity } from "./hooks/useSecurity";
@@ -35,46 +35,26 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Instância do Human AI
-  const human = useMemo(() => new Human({
-    modelBasePath: "/models/human",
-    backend: "webgl", // Força WebGL (mais estável que WebGPU para biometria)
-    async: true,
-    softwareKernels: true,
-    face: {
-      enabled: true,
-      detector: { modelPath: "blazeface-back.json" },
-      mesh: { enabled: false },
-      iris: { enabled: false },
-      description: { enabled: true, modelPath: "mobilefacenet.json" },
-      emotion: { enabled: false },
-    },
-    body: { enabled: false },
-    hand: { enabled: false },
-    object: { enabled: false },
-    gesture: { enabled: false },
-    segmentation: { enabled: false },
-  }), []);
-
   // 2. CARREGAR MODELOS DA IA
   useEffect(() => {
     const loadModels = async () => {
       try {
-        if (human.tf && human.tf.setBackend) {
-          await human.tf.setBackend('webgl');
-          await (human.tf as any).ready();
-        }
-        await human.load();
-        await human.warmup();
+        const MODEL_URL = "/models";
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        ]);
         setIsModelsLoaded(true);
         setStatus("Toque para iniciar");
+        console.log("✅ Modelos do face-api carregados.");
       } catch (err) {
-        console.error("Erro na IA do Human:", err);
+        console.error("Erro na IA:", err);
         setStatus("Erro ao carregar IA");
       }
     };
     loadModels();
-  }, [human]);
+  }, []);
 
   // 3. CONTROLE DA CÂMERA
   const startCamera = async () => {
@@ -194,14 +174,13 @@ export default function App() {
       if (isModelsLoaded && isCameraActive && !isProcessing && !identifiedUser) {
         if (videoRef.current && videoRef.current.videoWidth > 0) {
           try {
-            const result = await human.detect(videoRef.current);
+            const result = await faceapi
+              .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+              .withFaceLandmarks()
+              .withFaceDescriptor();
 
-            // Verificação ultra-segura do resultado
-            if (result && Array.isArray(result.face) && result.face.length > 0) {
-              const face = result.face[0];
-              if (face.embedding) {
-                await handleRecognition(face.embedding as any);
-              }
+            if (result) {
+              await handleRecognition(result.descriptor);
             }
           } catch (e) {
             console.warn("Frame ignorado:", e);
@@ -219,7 +198,7 @@ export default function App() {
       isMounted = false;
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [isCameraActive, isProcessing, identifiedUser, human, isModelsLoaded]);
+  }, [isCameraActive, isProcessing, identifiedUser, isModelsLoaded]);
 
   return (
     <div

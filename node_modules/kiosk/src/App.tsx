@@ -1,12 +1,12 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Human } from "@vladmandic/human";
+import { useState, useEffect, useRef, useCallback } from "react";
+import * as faceapi from "face-api.js";
 import { CheckCircle, Camera, Loader2, AlertCircle } from "lucide-react";
 
 export default function Kiosk() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const isLocked = useRef<boolean>(false);
 
-  const [modelsLoaded, setModelsLoaded] = useState(false); // NOVO: Trava de carregamento
+  const [modelsLoaded, setModelsLoaded] = useState(false);
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [identifiedUser, setIdentifiedUser] = useState<{
     name: string;
@@ -19,7 +19,6 @@ export default function Kiosk() {
   const [currentTime, setCurrentTime] = useState(new Date());
 
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3333";
-
 
   // Identificação do Tenant (Empresa) - Prioridade: 1. Env, 2. URL, 3. LocalStorage
   const [companyId, setCompanyId] = useState<string | null>(
@@ -37,55 +36,25 @@ export default function Kiosk() {
     }
   }, []);
 
-
-  // Instância do Human AI com configurações otimizadas para baixo custo
-  const human = useMemo(() => {
-    const h = new Human({
-      modelBasePath: "/models/human",
-      backend: "webgl",
-      async: true,
-      softwareKernels: true,
-      filter: { enabled: true, equalization: false, flip: false },
-      face: {
-        enabled: true,
-        detector: { rotation: false, modelPath: "blazeface-back.json" },
-        mesh: { enabled: false },
-        iris: { enabled: false },
-        description: { enabled: true, modelPath: "mobilefacenet.json" },
-        emotion: { enabled: false },
-        antispoof: { enabled: false },
-        liveness: { enabled: false },
-      },
-      body: { enabled: false },
-      hand: { enabled: false },
-      object: { enabled: false },
-      gesture: { enabled: false },
-      segmentation: { enabled: false },
-    });
-    
-    return h;
-  }, []);
-
-  // Carrega os modelos do Human
+  // Carrega os modelos do face-api.js
   useEffect(() => {
     const loadModels = async () => {
       try {
-        // Tenta forçar o backend diretamente no TFJS interno do Human
-        if (human.tf && human.tf.setBackend) {
-          await human.tf.setBackend('webgl');
-          await (human.tf as any).ready();
-        }
-        await human.load();
-        await human.warmup(); // Pré-aquece para primeira detecção ser rápida
+        const MODEL_URL = "/models";
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        ]);
         setModelsLoaded(true);
-        console.log("✅ Human AI carregado com sucesso.");
+        console.log("✅ Modelos do face-api carregados.");
       } catch (err) {
-        setErrorMessage("Erro ao carregar IA do Human.");
+        setErrorMessage("Erro ao carregar modelos de IA.");
         console.error("Erro nos modelos:", err);
       }
     };
     loadModels();
-  }, [human]);
+  }, []);
 
   // Monitora conectividade e sincroniza
   const syncOfflinePunches = useCallback(async () => {
@@ -309,15 +278,13 @@ export default function Kiosk() {
       if (modelsLoaded && isCameraActive && !isProcessing && !identifiedUser && !isLocked.current) {
         if (videoRef.current && videoRef.current.videoWidth > 0) {
           try {
-            const result = await human.detect(videoRef.current);
+            const result = await faceapi
+              .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+              .withFaceLandmarks()
+              .withFaceDescriptor();
 
-            // Verificação ultra-segura do resultado
-            if (result && Array.isArray(result.face) && result.face.length > 0) {
-              const face = result.face[0];
-              if (face.embedding) {
-                // result.face[0].embedding é o equivalente ao descriptor de 128d
-                await handleRecognition(face.embedding as any);
-              }
+            if (result) {
+              await handleRecognition(result.descriptor);
             }
           } catch (e) {
             console.warn("Frame ignorado:", e);
@@ -325,8 +292,7 @@ export default function Kiosk() {
         }
       }
 
-      // O Human é muito mais rápido, podemos diminuir o delay para 400ms
-      timeoutId = setTimeout(detectionLoop, 400);
+      timeoutId = setTimeout(detectionLoop, 500);
     };
 
     detectionLoop();

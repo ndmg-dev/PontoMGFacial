@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
+import * as faceapi from "face-api.js";
 import { ScanFace, Camera, ChevronDown, CheckCircle2, Loader2 } from "lucide-react";
-import { Human } from "@vladmandic/human";
 
 import { API_URL, fetchApi } from "../../config";
 
@@ -23,51 +23,24 @@ export default function BioRegister() {
   // Referência para o elemento de vídeo HTML
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Instância do Human AI com configurações otimizadas para baixo custo
-  const human = useMemo(() => {
-    const h = new Human({
-      modelBasePath: "/models/human",
-      backend: "webgl",
-      async: true,
-      softwareKernels: true,
-      filter: { enabled: true, equalization: false, flip: false },
-      face: {
-        enabled: true,
-        detector: { rotation: false, modelPath: "blazeface-back.json" },
-        mesh: { enabled: false },
-        iris: { enabled: false },
-        description: { enabled: true, modelPath: "mobilefacenet.json" },
-        emotion: { enabled: false },
-        antispoof: { enabled: false },
-        liveness: { enabled: false },
-      },
-      body: { enabled: false },
-      hand: { enabled: false },
-      object: { enabled: false },
-      gesture: { enabled: false },
-      segmentation: { enabled: false },
-    });
-    
-    return h;
-  }, []);
-
-  // Carrega modelos do Human
+  // Carrega modelos do face-api
   useEffect(() => {
     const loadModels = async () => {
       try {
-        if (human.tf && human.tf.setBackend) {
-          await human.tf.setBackend('webgl');
-          await (human.tf as any).ready();
-        }
-        await human.load();
-        await human.warmup();
+        const MODEL_URL = "/models";
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        ]);
         setModelsLoaded(true);
+        console.log("✅ Modelos do face-api carregados.");
       } catch (err) {
-        console.error("Erro ao carregar modelos do Human:", err);
+        console.error("Erro ao carregar modelos:", err);
       }
     };
     loadModels();
-  }, [human]);
+  }, []);
 
   // Busca funcionários
   useEffect(() => {
@@ -123,24 +96,20 @@ export default function BioRegister() {
     setIsScanning(true);
 
     try {
-      const result = await human.detect(videoRef.current);
+      const result = await faceapi
+        .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptor();
 
-      if (!result || !Array.isArray(result.face) || result.face.length === 0) {
+      if (!result) {
         alert("Rosto não detectado. Posicione-se melhor e tente novamente.");
-        setIsScanning(false);
-        return;
-      }
-
-      const face = result.face[0];
-      if (!face.embedding) {
-        alert("Falha ao gerar mapa facial. Tente novamente.");
         setIsScanning(false);
         return;
       }
 
       const res = await fetchApi(`/api/employees/${selectedUserId}/face`, {
         method: "PATCH",
-        body: JSON.stringify({ faceDescriptor: Array.from(face.embedding as any) }),
+        body: JSON.stringify({ faceDescriptor: Array.from(result.descriptor) }),
       });
 
       if (res.ok) {
