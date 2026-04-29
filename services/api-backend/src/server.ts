@@ -6,7 +6,8 @@ import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import cron from 'node-cron';
-import axios from 'axios'; // Para chamadas à Evolution API
+import axios from 'axios';
+import { getEmbeddingFromImage, compareEmbeddings } from './face-logic.js';
 
 
 // 1. Configuração de Fuso Horário
@@ -292,7 +293,8 @@ const app = express();
 
 // 3. Configuração de CORS
 app.use(cors({
-  origin: '*',
+  origin: true, // Reflete a origem da requisição (mais estável para múltiplos subdomínios)
+  credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-id']
 }));
@@ -819,7 +821,6 @@ function getDistance(desc1: number[], desc2: number[]) {
   return Math.sqrt(desc1.reduce((acc, val, i) => acc + Math.pow(val - desc2[i], 2), 0));
 }
 
-import { getEmbeddingFromImage, compareEmbeddings } from './face-logic.js';
 
 app.post('/api/checkin', async (req: any, res) => {
   const companyId = req.companyId;
