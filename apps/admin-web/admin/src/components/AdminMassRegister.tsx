@@ -127,7 +127,7 @@ export default function AdminMassRegister({ onSuccess, onClose }: MassRegisterPr
               <div className="bg-slate-950/50 rounded-2xl p-4 border border-slate-800 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <AlertCircle size={18} className="text-amber-500" />
-                  <span className="text-xs text-slate-400">Certifique-se que a planilha tenha as colunas: <strong>Nome, Email, Cargo, Telefone</strong></span>
+                  <span className="text-xs text-slate-400">Certifique-se que a planilha tenha as colunas: <strong>Nome, Email, Cargo, Telefone, Externo</strong></span>
                 </div>
               </div>
 
