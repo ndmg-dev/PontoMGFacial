@@ -889,7 +889,6 @@ app.post('/api/checkin', async (req: any, res) => {
 
 
     // 6. REGISTRO DO PONTO
-    // Verifica registros do dia da batida
     const punchTime = timestamp ? new Date(timestamp) : new Date();
     const startOfDay = new Date(punchTime);
     startOfDay.setHours(0, 0, 0, 0);
@@ -914,10 +913,12 @@ app.post('/api/checkin', async (req: any, res) => {
       }
     }
 
-    // Removida a trava de 4 pontos (pode bater quantos quiser)
-
     const types = ['Entrada', 'Saída Almoço', 'Retorno', 'Saída'];
-    const nextType = types[logsToday.length];
+    const nextType = types[logsToday.length] || 'Extra';
+
+    // Higienização de coordenadas para evitar erros de banco
+    const latNum = latitude ? parseFloat(String(latitude)) : null;
+    const longNum = longitude ? parseFloat(String(longitude)) : null;
 
     const log = await prisma.timeLog.create({
       data: {
@@ -927,8 +928,8 @@ app.post('/api/checkin', async (req: any, res) => {
         recordType: nextType,
         timestamp: punchTime,
         ip: cleanIp,
-        latitude: latitude || null,
-        longitude: longitude || null,
+        latitude: latNum,
+        longitude: longNum,
         status: pointStatus
       }
     });
@@ -938,10 +939,13 @@ app.post('/api/checkin', async (req: any, res) => {
     // Dispara comprovantes (E-mail e WhatsApp) de forma assíncrona
     sendPunchVoucher(companyId, bestMatch, log);
 
-
   } catch (e: any) {
-    console.error("ERRO POST /api/check-in/facial:", e);
-    res.status(500).json({ error: "Erro no servidor de ponto.", details: e.message });
+    console.error("❌ [CRITICAL] ERRO NO CHECKIN:", e);
+    res.status(500).json({ 
+      error: "Erro no servidor de ponto.", 
+      details: e.message,
+      stack: process.env.NODE_ENV === 'development' ? e.stack : undefined 
+    });
   }
 });
 
