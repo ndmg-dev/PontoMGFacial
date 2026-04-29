@@ -7,7 +7,7 @@ import * as faceapi from 'face-api.js';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3333';
 
 export default function App() {
-  const [status, setStatus] = useState<'IDLE' | 'LOADING' | 'SCANNING' | 'RECOGNIZING' | 'SUCCESS' | 'ERROR'>('LOADING');
+  const [status, setStatus] = useState<'IDLE' | 'LOADING' | 'CONFIRMING' | 'RECOGNIZING' | 'SUCCESS' | 'ERROR'>('LOADING');
   const [message, setMessage] = useState('Iniciando motores...');
   const [employeeName, setEmployeeName] = useState('');
   const [punchType, setPunchType] = useState('');
@@ -18,6 +18,17 @@ export default function App() {
   const faceDetectionRef = useRef<FaceDetection | null>(null);
   const cameraRef = useRef<cam.Camera | null>(null);
   const isLocked = useRef(false);
+
+  // AUTO-CONFIG VIA URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const idFromUrl = params.get('id') || params.get('companyId');
+    if (idFromUrl) {
+      localStorage.setItem('ponto_mg_company_id', idFromUrl);
+      setCompanyId(idFromUrl);
+      setIsConfiguring(false);
+    }
+  }, []);
 
   // 1. CARREGAR MODELOS FACE-API (LEITURA)
   useEffect(() => {
@@ -31,7 +42,6 @@ export default function App() {
         ]);
         setStatus('IDLE');
         setMessage('Aproxime o rosto');
-        console.log("✅ Face-API pronta");
       } catch (err) {
         setStatus('ERROR');
         setMessage('Erro ao carregar IA');
@@ -54,8 +64,10 @@ export default function App() {
     });
 
     faceDetection.onResults((results) => {
-      if (results.detections.length > 0 && !isLocked.current) {
-        handleFaceDetected();
+      if (results.detections.length > 0 && !isLocked.current && status === 'IDLE') {
+        isLocked.current = true;
+        setStatus('CONFIRMING');
+        setMessage('Rosto detectado');
       }
     });
 
@@ -78,32 +90,24 @@ export default function App() {
       faceDetection.close();
       cameraRef.current?.stop();
     };
-  }, [isConfiguring, status === 'LOADING']);
+  }, [isConfiguring, status === 'LOADING', status === 'IDLE']);
 
   const handleFaceDetected = async () => {
-    if (isLocked.current || !videoRef.current) return;
-    
-    // BLOQUEIA O LOOP PARA NÃO SOBRECARREGAR O CELULAR
-    isLocked.current = true;
+    if (!videoRef.current) return;
     
     setStatus('RECOGNIZING');
     setMessage('Identificando...');
 
     try {
-      // Pequena pausa para garantir foco
-      await new Promise(r => setTimeout(r, 200));
-
-      // Extrai o descritor (SEQUENCIAL - O MediaPipe está pausado pelo isLocked)
       const detection = await faceapi
         .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
         .withFaceLandmarks()
         .withFaceDescriptor();
 
       if (!detection) {
-        // Se falhou na leitura detalhada, tenta de novo
         isLocked.current = false;
         setStatus('IDLE');
-        setMessage('Aproxime o rosto');
+        setMessage('Rosto não lido. Tente de novo');
         return;
       }
 
@@ -151,10 +155,16 @@ export default function App() {
       setMessage(err.message);
       setTimeout(() => {
         setStatus('IDLE');
-        setMessage('Tente novamente');
+        setMessage('Aproxime o rosto');
         isLocked.current = false;
       }, 3000);
     }
+  };
+
+  const cancelConfirm = () => {
+    isLocked.current = false;
+    setStatus('IDLE');
+    setMessage('Aproxime o rosto');
   };
 
   if (isConfiguring) {
@@ -189,11 +199,30 @@ export default function App() {
       <div className="relative w-full max-w-sm aspect-[3/4] rounded-[3rem] overflow-hidden border-[6px] border-slate-900 shadow-2xl bg-black">
         <video ref={videoRef} className="w-full h-full object-cover scale-x-[-1]" playsInline muted />
         
-        {/* HUD - Versão V6.0 */}
-        <div className="absolute top-8 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
-           <div className="w-1.5 h-1.5 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_8px_#03DAC6]" />
-           <span className="text-[10px] font-black text-white tracking-widest uppercase">Bio-Sync V6.0</span>
-        </div>
+        {status === 'CONFIRMING' && (
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm flex flex-col items-center justify-center p-8 animate-in fade-in duration-300">
+            <div className="w-full max-w-[280px] bg-slate-900 border border-[#03DAC6]/30 rounded-[2rem] p-6 shadow-2xl text-center">
+              <div className="w-16 h-16 bg-[#03DAC6]/10 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-[#03DAC6]/20">
+                <Camera size={32} className="text-[#03DAC6] animate-pulse" />
+              </div>
+              <h3 className="text-white font-black text-lg uppercase mb-6 tracking-tighter">Rosto Detectado</h3>
+              
+              <button 
+                onClick={handleFaceDetected}
+                className="w-full bg-[#03DAC6] text-slate-950 font-black py-5 rounded-2xl shadow-lg shadow-[#03DAC6]/20 active:scale-95 transition-transform mb-3 uppercase tracking-widest text-xs"
+              >
+                BATER PONTO
+              </button>
+              
+              <button 
+                onClick={cancelConfirm}
+                className="w-full bg-slate-800 text-slate-400 font-bold py-3 rounded-2xl text-[10px] uppercase tracking-widest"
+              >
+                CANCELAR
+              </button>
+            </div>
+          </div>
+        )}
 
         {status === 'SUCCESS' && (
           <div className="absolute inset-0 bg-emerald-500/90 backdrop-blur-sm flex flex-col items-center justify-center text-white p-8 text-center animate-in fade-in zoom-in">

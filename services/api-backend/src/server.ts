@@ -912,7 +912,10 @@ app.post('/api/checkin', async (req: any, res) => {
     }
 
     const types = ['Entrada', 'Saída Almoço', 'Retorno', 'Saída'];
-    const nextType = types[logsToday.length] || 'Extra';
+    if (logsToday.length >= 4) {
+      return res.status(403).json({ error: "Limite de 4 registros diários atingido." });
+    }
+    const nextType = types[logsToday.length];
 
     const latNum = latitude ? parseFloat(String(latitude)) : null;
     const longNum = longitude ? parseFloat(String(longitude)) : null;
