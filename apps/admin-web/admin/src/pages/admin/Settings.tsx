@@ -38,9 +38,10 @@ export default function SettingsPage() {
   const [companyCnpj, setCompanyCnpj] = useState("");
   const [companyAddress, setCompanyAddress] = useState("");
   const [allowedIp, setAllowedIp] = useState("");
-  const [companyLat, setCompanyLat] = useState("");
   const [companyLong, setCompanyLong] = useState("");
   const [allowedRadius, setAllowedRadius] = useState(50);
+  const [disableGeo, setDisableGeo] = useState(false);
+  const [disableIp, setDisableIp] = useState(false);
   
   // SMTP
   const [smtpHost, setSmtpHost] = useState("");
@@ -121,6 +122,9 @@ export default function SettingsPage() {
       const radius = data.find((s: any) => s.key === 'ALLOWED_RADIUS_METERS');
       if (radius) setAllowedRadius(parseInt(radius.value));
 
+      setDisableGeo(data.find((s: any) => s.key === 'DISABLE_GEO_CHECK')?.value === 'true');
+      setDisableIp(data.find((s: any) => s.key === 'DISABLE_IP_CHECK')?.value === 'true');
+
       setSmtpHost(data.find((s: any) => s.key === 'SMTP_HOST')?.value || "");
       setSmtpPort(data.find((s: any) => s.key === 'SMTP_PORT')?.value || "587");
       setSmtpUser(data.find((s: any) => s.key === 'SMTP_USER')?.value || "");
@@ -174,9 +178,11 @@ export default function SettingsPage() {
             COMPANY_CNPJ: companyCnpj,
             COMPANY_ADDRESS: companyAddress,
             ALLOWED_IP: allowedIp,
-            COMPANY_LAT: companyLat,
+             COMPANY_LAT: companyLat,
             COMPANY_LONG: companyLong,
             ALLOWED_RADIUS_METERS: allowedRadius,
+            DISABLE_GEO_CHECK: String(disableGeo),
+            DISABLE_IP_CHECK: String(disableIp),
             SMTP_HOST: smtpHost,
             SMTP_PORT: smtpPort,
             SMTP_USER: smtpUser,
@@ -537,6 +543,34 @@ export default function SettingsPage() {
                       className="flex-1 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-rose-500"
                     />
                     <span className="text-sm font-black text-rose-500 whitespace-nowrap w-16">{allowedRadius}m</span>
+                  </div>
+                </div>
+
+                <div className="pt-6 border-t border-slate-700/50 space-y-4">
+                  <div 
+                    className="flex items-center justify-between p-4 bg-slate-900/30 rounded-2xl border border-slate-700 cursor-pointer select-none"
+                    onClick={() => setDisableGeo(!disableGeo)}
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-bold text-white uppercase">Inibir Erros de GPS</span>
+                      <span className="text-[10px] text-slate-500">Desativa a trava de localização para todos</span>
+                    </div>
+                    <div className={`w-12 h-6 rounded-full p-1 transition-all ${disableGeo ? 'bg-rose-500' : 'bg-slate-700'}`}>
+                      <div className={`w-4 h-4 bg-white rounded-full transition-all ${disableGeo ? 'translate-x-6' : 'translate-x-0'}`} />
+                    </div>
+                  </div>
+
+                  <div 
+                    className="flex items-center justify-between p-4 bg-slate-900/30 rounded-2xl border border-slate-700 cursor-pointer select-none"
+                    onClick={() => setDisableIp(!disableIp)}
+                  >
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs font-bold text-white uppercase">Inibir Erros de IP</span>
+                      <span className="text-[10px] text-slate-500">Permite bater ponto em qualquer rede Wi-Fi</span>
+                    </div>
+                    <div className={`w-12 h-6 rounded-full p-1 transition-all ${disableIp ? 'bg-rose-500' : 'bg-slate-700'}`}>
+                      <div className={`w-4 h-4 bg-white rounded-full transition-all ${disableIp ? 'translate-x-6' : 'translate-x-0'}`} />
+                    </div>
                   </div>
                 </div>
               </div>

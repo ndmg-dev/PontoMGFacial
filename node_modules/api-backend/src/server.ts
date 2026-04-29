@@ -815,6 +815,8 @@ app.post('/api/checkin', async (req: any, res) => {
     const companyLat = settings.find(s => s.key === 'COMPANY_LAT')?.value;
     const companyLong = settings.find(s => s.key === 'COMPANY_LONG')?.value;
     const allowedRadius = settings.find(s => s.key === 'ALLOWED_RADIUS_METERS')?.value;
+    const disableGeo = settings.find(s => s.key === 'DISABLE_GEO_CHECK')?.value === 'true';
+    const disableIp = settings.find(s => s.key === 'DISABLE_IP_CHECK')?.value === 'true';
 
 
     // Busca apenas funcionários DAQUELA empresa com biometria cadastrada
@@ -865,10 +867,10 @@ app.post('/api/checkin', async (req: any, res) => {
     console.log(`🌐 TENTATIVA DE PONTO - IP: ${cleanIp}`);
 
     // 5. VALIDAÇÕES DE SEGURANÇA (SEGMENTADAS POR TIPO DE COLABORADOR)
-    // Se o colaborador NÃO for externo, aplicamos as travas de IP e GPS
+    // Se o colaborador NÃO for externo, aplicamos as travas de IP e GPS (se não estiverem desativadas globalmente)
     if (!bestMatch.isExternal) {
       // VALIDAÇÃO DE IP
-      if (allowedIp && allowedIp.trim() !== "") {
+      if (!disableIp && allowedIp && allowedIp.trim() !== "") {
         if (cleanIp !== allowedIp.trim()) {
           console.warn(`🚫 BLOQUEIO IP: Tentativa de ${cleanIp} mas o permitido é ${allowedIp}`);
           return res.status(403).json({ error: "Rede não autorizada. Conecte-se ao Wi-Fi da empresa." });
@@ -876,7 +878,7 @@ app.post('/api/checkin', async (req: any, res) => {
       }
 
       // VALIDAÇÃO DE GEOLOCALIZAÇÃO
-      if (companyLat && companyLong && allowedRadius) {
+      if (!disableGeo && companyLat && companyLong && allowedRadius) {
         if (!latitude || !longitude) {
           return res.status(400).json({ error: "Localização necessária para bater ponto." });
         }
