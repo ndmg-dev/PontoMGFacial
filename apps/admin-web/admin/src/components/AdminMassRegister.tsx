@@ -28,17 +28,35 @@ export default function AdminMassRegister({ onSuccess, onClose }: MassRegisterPr
         const jsonData = XLSX.utils.sheet_to_json(worksheet);
         
         // Mapeamento básico para garantir campos minúsculos e corretos
-        const mappedData = jsonData.map((item: any) => ({
-          name: item.Nome || item.name || "",
-          email: item.Email || item.email || "",
-          position: item.Cargo || item.position || "",
-          phone: item.Telefone || item.phone || "",
-          role: item.Nivel || item.role || "COLABORADOR",
-          isExternal: item.Externo === "Sim" || item.isExternal === true || false,
-          workload: parseFloat(item.Carga || item.workload || "8"),
-          startTime: item.Inicio || item.startTime || "08:00",
-          lunchDuration: parseInt(item.Almoco || item.lunchDuration || "60")
-        })).filter(item => item.name && item.email);
+        const mappedData = jsonData.map((item: any) => {
+          // Função auxiliar para buscar chaves ignorando caixa (Case Insensitive)
+          const getVal = (possibleKeys: string[]) => {
+            const foundKey = Object.keys(item).find(k => 
+              possibleKeys.some(pk => pk.toLowerCase() === k.toLowerCase())
+            );
+            return foundKey ? item[foundKey] : null;
+          };
+
+          const name = getVal(['Nome', 'Name', 'FullName']) || "";
+          const email = getVal(['Email', 'E-mail', 'Mail']) || "";
+          const position = getVal(['Cargo', 'Position', 'Função', 'Funcao']) || "";
+          const phone = getVal(['Telefone', 'Phone', 'Celular', 'WhatsApp']) || "";
+          const role = getVal(['Nivel', 'Nível', 'Role', 'Access']) || "COLABORADOR";
+          const isExternalRaw = getVal(['Externo', 'External', 'Trabalho Externo']);
+          
+          const isExternal = isExternalRaw === "Sim" || 
+                            isExternalRaw === "SIM" || 
+                            isExternalRaw === "yes" || 
+                            isExternalRaw === "YES" || 
+                            isExternalRaw === true || 
+                            isExternalRaw === 1;
+
+          const workload = parseFloat(String(getVal(['Carga', 'Workload', 'Horas']) || "8"));
+          const startTime = getVal(['Inicio', 'Início', 'StartTime', 'Entrada']) || "08:00";
+          const lunchDuration = parseInt(String(getVal(['Almoco', 'Almoço', 'Lunch', 'LunchDuration']) || "60"));
+
+          return { name, email, position, phone, role, isExternal, workload, startTime, lunchDuration };
+        }).filter(item => item.name && item.email);
 
         setData(mappedData);
         setError(null);
