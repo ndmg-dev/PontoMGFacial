@@ -2,12 +2,13 @@ import { useState, useEffect, useRef } from 'react';
 import { RefreshCw, CheckCircle2, XCircle, ScanLine, Shield } from 'lucide-react';
 import { FaceDetection } from '@mediapipe/face_detection';
 import * as cam from '@mediapipe/camera_utils';
+import * as faceapi from 'face-api.js';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3333';
 
 export default function App() {
-  const [status, setStatus] = useState<'IDLE' | 'SCANNING' | 'RECOGNIZING' | 'SUCCESS' | 'ERROR'>('IDLE');
-  const [message, setMessage] = useState('Aproxime o rosto');
+  const [status, setStatus] = useState<'IDLE' | 'LOADING' | 'SCANNING' | 'RECOGNIZING' | 'SUCCESS' | 'ERROR'>('LOADING');
+  const [message, setMessage] = useState('Iniciando motores...');
   const [employeeName, setEmployeeName] = useState('');
   const [punchType, setPunchType] = useState('');
   const [companyId, setCompanyId] = useState(localStorage.getItem('ponto_mg_company_id') || '');
@@ -15,11 +16,33 @@ export default function App() {
   
   const videoRef = useRef<HTMLVideoElement>(null);
   const faceDetectionRef = useRef<FaceDetection | null>(null);
+  const cameraRef = useRef<cam.Camera | null>(null);
   const isLocked = useRef(false);
 
-  // INICIALIZAÇÃO MEDIAPIPE (EXTREMAMENTE LEVE PARA O CELULAR)
+  // 1. CARREGAR MODELOS FACE-API (LEITURA)
   useEffect(() => {
-    if (isConfiguring) return;
+    const loadModels = async () => {
+      try {
+        const MODEL_URL = '/models';
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        ]);
+        setStatus('IDLE');
+        setMessage('Aproxime o rosto');
+        console.log("✅ Face-API pronta");
+      } catch (err) {
+        setStatus('ERROR');
+        setMessage('Erro ao carregar IA');
+      }
+    };
+    loadModels();
+  }, []);
+
+  // 2. INICIALIZAÇÃO MEDIAPIPE (DETECÇÃO RÁPIDA)
+  useEffect(() => {
+    if (isConfiguring || status === 'LOADING') return;
 
     const faceDetection = new FaceDetection({
       locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
@@ -39,40 +62,50 @@ export default function App() {
     faceDetectionRef.current = faceDetection;
 
     if (videoRef.current) {
-      const camera = new cam.Camera(videoRef.current, {
+      cameraRef.current = new cam.Camera(videoRef.current, {
         onFrame: async () => {
-          if (faceDetectionRef.current) {
+          if (faceDetectionRef.current && !isLocked.current) {
             await faceDetectionRef.current.send({ image: videoRef.current! });
           }
         },
         width: 640,
         height: 480
       });
-      camera.start();
+      cameraRef.current.start();
     }
 
     return () => {
       faceDetection.close();
+      cameraRef.current?.stop();
     };
-  }, [isConfiguring]);
+  }, [isConfiguring, status === 'LOADING']);
 
   const handleFaceDetected = async () => {
     if (isLocked.current || !videoRef.current) return;
+    
+    // BLOQUEIA O LOOP PARA NÃO SOBRECARREGAR O CELULAR
     isLocked.current = true;
     
     setStatus('RECOGNIZING');
-    setMessage('Autenticando...');
+    setMessage('Identificando...');
 
     try {
-      // Captura o frame atual para enviar ao servidor
-      const canvas = document.createElement('canvas');
-      canvas.width = videoRef.current.videoWidth;
-      canvas.height = videoRef.current.videoHeight;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error("Erro ao preparar imagem");
-      
-      ctx.drawImage(videoRef.current, 0, 0);
-      const imageBase64 = canvas.toDataURL('image/jpeg', 0.8);
+      // Pequena pausa para garantir foco
+      await new Promise(r => setTimeout(r, 200));
+
+      // Extrai o descritor (SEQUENCIAL - O MediaPipe está pausado pelo isLocked)
+      const detection = await faceapi
+        .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+
+      if (!detection) {
+        // Se falhou na leitura detalhada, tenta de novo
+        isLocked.current = false;
+        setStatus('IDLE');
+        setMessage('Aproxime o rosto');
+        return;
+      }
 
       // Pega Geolocalização
       let coords = { lat: 0, lng: 0 };
@@ -90,7 +123,7 @@ export default function App() {
           'x-tenant-id': companyId
         },
         body: JSON.stringify({
-          image_base64: imageBase64,
+          faceDescriptor: Array.from(detection.descriptor),
           latitude: coords.lat,
           longitude: coords.lng,
           timestamp: new Date().toISOString()
@@ -130,7 +163,6 @@ export default function App() {
         <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-[2.5rem] p-8 shadow-2xl text-center">
           <Shield className="w-16 h-16 text-[#03DAC6] mx-auto mb-6" />
           <h1 className="text-2xl font-black text-white mb-2">PontoMG Kiosk</h1>
-          <p className="text-slate-400 text-sm mb-8">Vínculo de Empresa Ativo</p>
           <input 
             type="text" 
             placeholder="ID da Empresa"
@@ -157,6 +189,12 @@ export default function App() {
       <div className="relative w-full max-w-sm aspect-[3/4] rounded-[3rem] overflow-hidden border-[6px] border-slate-900 shadow-2xl bg-black">
         <video ref={videoRef} className="w-full h-full object-cover scale-x-[-1]" playsInline muted />
         
+        {/* HUD - Versão V6.0 */}
+        <div className="absolute top-8 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
+           <div className="w-1.5 h-1.5 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_8px_#03DAC6]" />
+           <span className="text-[10px] font-black text-white tracking-widest uppercase">Bio-Sync V6.0</span>
+        </div>
+
         {status === 'SUCCESS' && (
           <div className="absolute inset-0 bg-emerald-500/90 backdrop-blur-sm flex flex-col items-center justify-center text-white p-8 text-center animate-in fade-in zoom-in">
             <CheckCircle2 size={80} className="mb-4" />
@@ -176,16 +214,16 @@ export default function App() {
         {status === 'RECOGNIZING' && (
           <div className="absolute inset-0 bg-black/60 backdrop-blur-md flex flex-col items-center justify-center text-white">
             <RefreshCw size={60} className="animate-spin text-[#03DAC6]" />
-            <p className="mt-4 text-[10px] font-black uppercase tracking-[0.4em] text-[#03DAC6]">Validando...</p>
+            <p className="mt-4 text-[10px] font-black uppercase tracking-[0.4em] text-[#03DAC6]">Identificando...</p>
           </div>
         )}
 
-        <div className="absolute inset-0 pointer-events-none">
-           <div className="absolute top-10 left-10 w-10 h-10 border-t-2 border-l-2 border-[#03DAC6]/40 rounded-tl-2xl" />
-           <div className="absolute top-10 right-10 w-10 h-10 border-t-2 border-r-2 border-[#03DAC6]/40 rounded-tr-2xl" />
-           <div className="absolute bottom-10 left-10 w-10 h-10 border-b-2 border-l-2 border-[#03DAC6]/40 rounded-bl-2xl" />
-           <div className="absolute bottom-10 right-10 w-10 h-10 border-b-2 border-r-2 border-[#03DAC6]/40 rounded-br-2xl" />
-        </div>
+        {status === 'LOADING' && (
+          <div className="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center text-white">
+            <LoaderIcon />
+            <p className="mt-4 text-[10px] font-black uppercase tracking-[0.4em] text-slate-500">Iniciando IA...</p>
+          </div>
+        )}
       </div>
 
       <div className="mt-8 px-8 py-4 rounded-full bg-slate-900 border border-slate-800 text-slate-300 flex items-center gap-3">
@@ -193,5 +231,13 @@ export default function App() {
         <span className="text-xs font-black uppercase tracking-[0.2em]">{message}</span>
       </div>
     </div>
+  );
+}
+
+function LoaderIcon() {
+  return (
+    <svg className="w-12 h-12 text-[#03DAC6] animate-spin" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
+    </svg>
   );
 }
