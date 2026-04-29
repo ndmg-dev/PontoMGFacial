@@ -7,7 +7,6 @@ import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import cron from 'node-cron';
 import axios from 'axios';
-import { getEmbeddingFromImage, compareEmbeddings } from './face-logic.js';
 
 
 // 1. Configuração de Fuso Horário
@@ -293,11 +292,19 @@ const app = express();
 
 // 3. Configuração de CORS
 app.use(cors({
-  origin: true, // Reflete a origem da requisição (mais estável para múltiplos subdomínios)
-  credentials: true,
+  origin: '*',
   methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-id']
 }));
+
+// Fallback manual para CORS (Garante que nunca falhe)
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-tenant-id');
+  if (req.method === 'OPTIONS') return res.sendStatus(200);
+  next();
+});
 
 app.use(express.json({ limit: '50mb' }));
 
@@ -732,22 +739,14 @@ app.delete('/api/employees/:id', authMiddleware, async (req: any, res) => {
 
 app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { image_base64 } = req.body;
+  const { faceDescriptor } = req.body;
   
-  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
+  if (!faceDescriptor) return res.status(400).json({ error: "Dados faciais não recebidos." });
 
   try {
-    // 1. EXTRAI O EMBEDDING NO SERVIDOR (ALTA PRECISÃO)
-    const embedding = await getEmbeddingFromImage(image_base64);
-
-    if (!embedding) {
-      return res.status(400).json({ error: "Falha ao processar biometria facial. Certifique-se de que o rosto está visível." });
-    }
-
-    // 2. SALVA O EMBEDDING (JSON) NO BANCO
     const employee = await prisma.employee.update({
       where: { id: req.params.id, companyId },
-      data: { faceDescriptor: JSON.stringify(embedding) }
+      data: { faceDescriptor: JSON.stringify(faceDescriptor) }
     });
 
     res.json({ success: true, message: "Biometria atualizada." });
@@ -758,7 +757,6 @@ app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
     });
 
   } catch (err: any) {
-    console.error("ERRO PATCH /api/employees/:id/face:", err);
     res.status(500).json({ error: "Erro ao salvar biometria.", details: err.message });
   }
 });
@@ -826,16 +824,10 @@ app.post('/api/checkin', async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Configuração de empresa necessária no Kiosk." });
 
-  const { image_base64, timestamp, latitude, longitude } = req.body;
-  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
+  const { faceDescriptor, timestamp, latitude, longitude } = req.body;
+  if (!faceDescriptor) return res.status(400).json({ error: "Rosto não detectado." });
 
   try {
-    // 1. EXTRAI O EMBEDDING DA IMAGEM RECEBIDA (NO SERVIDOR)
-    const probeEmbedding = await getEmbeddingFromImage(image_base64);
-    if (!probeEmbedding) {
-      return res.status(400).json({ error: "Rosto não detectado na imagem." });
-    }
-
     // 2. BUSCA TODOS OS EMBEDDINGS DA EMPRESA NO BANCO
     const dbEmployees = await prisma.employee.findMany({
       where: { companyId, faceDescriptor: { not: null } },
@@ -846,15 +838,15 @@ app.post('/api/checkin', async (req: any, res) => {
       return res.status(404).json({ error: "Nenhum rosto cadastrado nesta empresa." });
     }
 
-    // 3. COMPARAÇÃO 1:N (ALTA PRECISÃO)
+    // 3. COMPARAÇÃO 1:N (VOLTANDO PARA O PADRÃO LEVE)
     let bestMatch: any = null;
     let minDistance = 2.0;
-    const THRESHOLD = 0.55; // Limite rigoroso para SSD Mobilenet
+    const THRESHOLD = 0.60;
 
     for (const emp of dbEmployees) {
       try {
         const savedEmbedding = JSON.parse(emp.faceDescriptor!);
-        const distance = compareEmbeddings(probeEmbedding, savedEmbedding);
+        const distance = Math.sqrt(faceDescriptor.reduce((acc: number, val: number, i: number) => acc + Math.pow(val - savedEmbedding[i], 2), 0));
         
         if (distance < minDistance) {
           minDistance = distance;
