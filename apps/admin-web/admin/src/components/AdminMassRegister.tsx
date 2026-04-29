@@ -27,45 +27,68 @@ export default function AdminMassRegister({ onSuccess, onClose }: MassRegisterPr
         const workbook = XLSX.read(data, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
-        const jsonData = XLSX.utils.sheet_to_json(worksheet);
         
-        console.log("📊 Dados brutos da planilha:", jsonData);
+        // Lemos como matriz de matrizes (array of arrays) para flexibilidade total
+        const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 }) as any[][];
+        
+        console.log("📊 Linhas brutas detectadas:", rows);
 
-        if (jsonData.length === 0) {
+        if (rows.length === 0) {
           setError("A planilha parece estar vazia.");
           return;
         }
 
-        // Mapeamento básico para garantir campos minúsculos e corretos
-        const mappedData = jsonData.map((item: any) => {
-          // Função auxiliar para buscar chaves ignorando caixa (Case Insensitive)
-          const getVal = (possibleKeys: string[]) => {
-            const foundKey = Object.keys(item).find(k => 
-              possibleKeys.some(pk => pk.toLowerCase() === k.toLowerCase().trim())
-            );
-            return foundKey ? item[foundKey] : null;
-          };
+        // 1. Encontrar a linha que contém o cabeçalho
+        let headerIndex = -1;
+        const keywords = ['nome', 'email', 'nome completo', 'e-mail', 'cargo'];
+        
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          if (row.some(cell => typeof cell === 'string' && keywords.includes(cell.toLowerCase().trim()))) {
+            headerIndex = i;
+            break;
+          }
+        }
 
-          const name = getVal(['Nome', 'Name', 'FullName']) || "";
-          const email = getVal(['Email', 'E-mail', 'Mail']) || "";
-          const position = getVal(['Cargo', 'Position', 'Função', 'Funcao']) || "";
-          const phone = getVal(['Telefone', 'Phone', 'Celular', 'WhatsApp']) || "";
-          const role = getVal(['Nivel', 'Nível', 'Role', 'Access']) || "COLABORADOR";
-          const isExternalRaw = getVal(['Externo', 'External', 'Trabalho Externo']);
+        if (headerIndex === -1) {
+          setError("Não conseguimos identificar os cabeçalhos (Nome, Email...). Verifique a primeira linha da sua planilha.");
+          return;
+        }
+
+        const headers = rows[headerIndex].map(h => String(h || "").toLowerCase().trim());
+        const dataRows = rows.slice(headerIndex + 1);
+
+        const getColIndex = (possibleNames: string[]) => {
+          return headers.findIndex(h => possibleNames.some(pn => pn.toLowerCase() === h));
+        };
+
+        const idxName = getColIndex(['nome', 'name', 'nome completo']);
+        const idxEmail = getColIndex(['email', 'e-mail', 'mail']);
+        const idxPosition = getColIndex(['cargo', 'position', 'função', 'funcao']);
+        const idxPhone = getColIndex(['telefone', 'phone', 'celular', 'whatsapp']);
+        const idxExternal = getColIndex(['externo', 'external', 'trabalho externo']);
+
+        const mappedData = dataRows.map((row) => {
+          const name = idxName !== -1 ? String(row[idxName] || "").trim() : "";
+          const email = idxEmail !== -1 ? String(row[idxEmail] || "").trim() : "";
+          const position = idxPosition !== -1 ? String(row[idxPosition] || "").trim() : "";
+          const phone = idxPhone !== -1 ? String(row[idxPhone] || "").trim() : "";
           
-          const isExternal = isExternalRaw === "Sim" || 
-                            isExternalRaw === "SIM" || 
-                            isExternalRaw === "yes" || 
-                            isExternalRaw === "YES" || 
-                            isExternalRaw === true || 
-                            isExternalRaw === 1;
+          const extVal = idxExternal !== -1 ? String(row[idxExternal] || "").toLowerCase() : "";
+          const isExternal = extVal === "sim" || extVal === "yes" || extVal === "true" || extVal === "1";
 
-          const workload = parseFloat(String(getVal(['Carga', 'Workload', 'Horas']) || "8"));
-          const startTime = getVal(['Inicio', 'Início', 'StartTime', 'Entrada']) || "08:00";
-          const lunchDuration = parseInt(String(getVal(['Almoco', 'Almoço', 'Lunch', 'LunchDuration']) || "60"));
-
-          return { name, email, position, phone, role, isExternal, workload, startTime, lunchDuration };
-        }).filter(item => item.name && item.email);
+          return { 
+            name, 
+            email, 
+            position, 
+            phone, 
+            isExternal,
+            role: "COLABORADOR",
+            workload: 8,
+            startTime: "08:00",
+            lunchDuration: 60
+          };
+        }).filter(item => item.name && item.email && item.email.includes("@"));
 
         console.log("✅ Dados mapeados com sucesso:", mappedData);
 
