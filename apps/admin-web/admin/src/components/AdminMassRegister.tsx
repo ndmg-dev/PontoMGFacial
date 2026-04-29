@@ -21,18 +21,27 @@ export default function AdminMassRegister({ onSuccess, onClose }: MassRegisterPr
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const bstr = event.target?.result;
-        const workbook = XLSX.read(bstr, { type: 'binary' });
+        const data = event.target?.result;
+        if (!data) throw new Error("Falha ao ler o conteúdo do arquivo.");
+        
+        const workbook = XLSX.read(data, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
         const jsonData = XLSX.utils.sheet_to_json(worksheet);
         
+        console.log("📊 Dados brutos da planilha:", jsonData);
+
+        if (jsonData.length === 0) {
+          setError("A planilha parece estar vazia.");
+          return;
+        }
+
         // Mapeamento básico para garantir campos minúsculos e corretos
         const mappedData = jsonData.map((item: any) => {
           // Função auxiliar para buscar chaves ignorando caixa (Case Insensitive)
           const getVal = (possibleKeys: string[]) => {
             const foundKey = Object.keys(item).find(k => 
-              possibleKeys.some(pk => pk.toLowerCase() === k.toLowerCase())
+              possibleKeys.some(pk => pk.toLowerCase() === k.toLowerCase().trim())
             );
             return foundKey ? item[foundKey] : null;
           };
@@ -58,13 +67,20 @@ export default function AdminMassRegister({ onSuccess, onClose }: MassRegisterPr
           return { name, email, position, phone, role, isExternal, workload, startTime, lunchDuration };
         }).filter(item => item.name && item.email);
 
-        setData(mappedData);
-        setError(null);
-      } catch (err) {
-        setError("Erro ao ler planilha. Verifique o formato.");
+        console.log("✅ Dados mapeados com sucesso:", mappedData);
+
+        if (mappedData.length === 0) {
+          setError("Nenhum colaborador válido encontrado. Verifique se as colunas 'Nome' e 'Email' estão preenchidas corretamente.");
+        } else {
+          setData(mappedData);
+          setError(null);
+        }
+      } catch (err: any) {
+        console.error("❌ Erro na importação:", err);
+        setError("Erro ao ler planilha: " + (err.message || "Formato inválido."));
       }
     };
-    reader.readAsBinaryString(file);
+    reader.readAsArrayBuffer(file);
   };
 
   const handleSubmit = async () => {
