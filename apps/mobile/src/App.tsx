@@ -56,6 +56,23 @@ export default function App() {
     loadModels();
   }, []);
 
+  // NOVO: Pedir permissões logo ao abrir
+  useEffect(() => {
+    if (isModelsLoaded) {
+      // 1. Pedir Câmera
+      startCamera();
+      
+      // 2. Pedir Localização (para já ganhar precisão)
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(() => {
+          console.log("📍 Localização permitida pelo usuário.");
+        }, (err) => {
+          console.warn("⚠️ Localização negada ou erro:", err);
+        });
+      }
+    }
+  }, [isModelsLoaded]);
+
   // 3. CONTROLE DA CÂMERA
   const startCamera = async () => {
     setIsCameraActive(true);
