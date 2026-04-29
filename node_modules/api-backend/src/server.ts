@@ -829,7 +829,7 @@ app.post('/api/checkin', async (req: any, res) => {
 
     let bestMatch: any = null;
     let minDistanceFound = 2.0; 
-    const THRESHOLD = 0.55; // Reduzido de 0.7 para 0.55 para maior segurança e evitar falsos positivos
+    const THRESHOLD = 0.60; // Ajustado de 0.55 para 0.60 para ser mais tolerante com variações de luz e dispositivos
 
     console.log("--- COMPARAÇÃO DE DADOS ---");
     console.log("AMOSTRA KIOSK (3 primeiros):", faceDescriptor?.slice(0, 3));

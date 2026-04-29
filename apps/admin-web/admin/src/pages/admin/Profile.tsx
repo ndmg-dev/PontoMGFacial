@@ -12,8 +12,7 @@ export default function ProfileAdmin() {
         email: stored.email || "eduardo@lookin.com.br",
         phone: stored.phone || "(87) 99999-9999",
         role: stored.role || "MASTER ADMIN",
-        picture: stored.picture || null,
-        phone: stored.phone || "(87) 99999-9999"
+        picture: stored.picture || null
       };
     } catch {
       return { name: "Eduardo Silva", email: "eduardo@lookin.com.br", phone: "(87) 99999-9999", role: "MASTER ADMIN" };
