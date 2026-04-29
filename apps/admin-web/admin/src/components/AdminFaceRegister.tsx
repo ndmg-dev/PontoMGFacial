@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import * as faceapi from "face-api.js";
-import { ScanFace, Camera, ChevronDown, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { ScanFace, Camera, ChevronDown, CheckCircle2, Loader2 } from "lucide-react";
 import { API_URL, fetchApi } from "../config";
 
 interface Employee {
@@ -15,7 +14,7 @@ export default function AdminFaceRegister() {
   const [selectedEmpId, setSelectedEmpId] = useState("");
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isModelsLoaded, setIsModelsLoaded] = useState(false);
+  const [isModelsLoaded, setIsModelsLoaded] = useState(true);
   const [status, setStatus] = useState("Selecione um colaborador");
   const [success, setSuccess] = useState(false);
 
@@ -42,22 +41,6 @@ export default function AdminFaceRegister() {
   // 1. CARREGAR DADOS E MODELOS
   useEffect(() => {
     fetchEmployees();
-
-    const loadModels = async () => {
-      try {
-        const MODEL_URL = "/models";
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-        ]);
-        setIsModelsLoaded(true);
-        console.log("✅ Modelos do face-api carregados.");
-      } catch (err) {
-        console.error("Erro ao carregar modelos:", err);
-      }
-    };
-    loadModels();
   }, []);
 
   // 2. CONTROLE DE CÂMERA
@@ -90,70 +73,35 @@ export default function AdminFaceRegister() {
     }
   };
 
-  // 3. EFEITO DE HUD (MALHA FACIAL V4.0)
-  useEffect(() => {
-    let timeoutId: any = null;
-    let isMounted = true;
 
-    const detectionLoop = async () => {
-      if (!isMounted) return;
-
-      if (isCameraActive && !isProcessing) {
-        if (videoRef.current && canvasRef.current && videoRef.current.videoWidth > 0) {
-          try {
-            await faceapi
-              .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
-              .withFaceLandmarks();
-            
-            const ctx = canvasRef.current.getContext("2d");
-            ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-          } catch (e) {
-            console.warn("Frame ignorado:", e);
-          }
-        }
-      }
-      timeoutId = setTimeout(detectionLoop, 400);
-    };
-
-    detectionLoop();
-
-    return () => { 
-      isMounted = false;
-      if (timeoutId) clearTimeout(timeoutId); 
-    };
-  }, [isCameraActive, isProcessing]);
-
-  // 4. CAPTURAR E SALVAR (LÓGICA V4.0)
+  // 4. CAPTURAR E SALVAR (NOVA LÓGICA SEM FACE-API)
   const captureAndSave = async () => {
     if (!videoRef.current || !selectedEmpId) return;
     
     setIsProcessing(true);
-    setStatus("Analisando biometria...");
-
-    const result = await faceapi
-      .detectSingleFace(videoRef.current, new faceapi.TinyFaceDetectorOptions())
-      .withFaceLandmarks()
-      .withFaceDescriptor();
-
-    if (!result) {
-      setStatus("Rosto não detectado. Tente novamente.");
-      setIsProcessing(false);
-      return;
-    }
-
-    const faceDescriptorArray = Array.from(result.descriptor);
+    setStatus("Capturando imagem...");
 
     try {
-      setStatus("Salvando biometria...");
+      // Captura o frame atual do vídeo em um canvas temporário
+      const canvas = document.createElement("canvas");
+      canvas.width = videoRef.current.videoWidth;
+      canvas.height = videoRef.current.videoHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Erro ao criar contexto de imagem");
+      
+      // Desenha o frame
+      ctx.drawImage(videoRef.current, 0, 0);
+      const imageBase64 = canvas.toDataURL("image/jpeg", 0.9);
+
+      setStatus("Processando biometria no servidor...");
       const response = await fetchApi(`/api/employees/${selectedEmpId}/face`, {
         method: "PATCH",
-        body: JSON.stringify({ faceDescriptor: faceDescriptorArray }),
+        body: JSON.stringify({ image_base64: imageBase64 }),
       });
-
 
       if (response.ok) {
         setSuccess(true);
-        setStatus("Biometria salva com sucesso!");
+        setStatus("Biometria cadastrada com sucesso!");
         fetchEmployees();
         setTimeout(() => {
           setSuccess(false);
@@ -162,10 +110,12 @@ export default function AdminFaceRegister() {
           setStatus("Selecione um colaborador");
         }, 3000);
       } else {
-        setStatus("Erro ao salvar biometria.");
+        const errorData = await response.json();
+        setStatus(`Erro: ${errorData.details || "Rosto não detectado no servidor."}`);
       }
-    } catch {
-      setStatus("Erro de conexão.");
+    } catch (err: any) {
+      console.error(err);
+      setStatus("Erro de processamento.");
     } finally {
       setIsProcessing(false);
     }

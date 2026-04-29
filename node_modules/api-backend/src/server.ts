@@ -730,16 +730,34 @@ app.delete('/api/employees/:id', authMiddleware, async (req: any, res) => {
 
 app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { faceDescriptor } = req.body;
+  const { image_base64 } = req.body;
+  
+  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
+
   try {
-    await prisma.employee.update({
+    // 1. EXTRAI O EMBEDDING NO SERVIDOR (ALTA PRECISÃO)
+    const embedding = await getEmbeddingFromImage(image_base64);
+
+    if (!embedding) {
+      return res.status(400).json({ error: "Falha ao processar biometria facial. Certifique-se de que o rosto está visível." });
+    }
+
+    // 2. SALVA O EMBEDDING (JSON) NO BANCO
+    const employee = await prisma.employee.update({
       where: { id: req.params.id, companyId },
-      data: { faceDescriptor: JSON.stringify(faceDescriptor) }
+      data: { faceDescriptor: JSON.stringify(embedding) }
     });
-    res.json({ message: "Biometria salva!" });
-  } catch (e: any) {
-    console.error("ERRO PATCH /employees/:id/face:", e);
-    res.status(500).json({ error: "Erro ao salvar biometria.", details: e.message });
+
+    res.json({ success: true, message: "Biometria atualizada." });
+
+    await createAuditLog(companyId, 'CADASTROU_FACE', 'Employee', req.user?.name || 'Gestor', { 
+      employeeId: employee.id, 
+      employeeName: employee.name 
+    });
+
+  } catch (err: any) {
+    console.error("ERRO PATCH /api/employees/:id/face:", err);
+    res.status(500).json({ error: "Erro ao salvar biometria.", details: err.message });
   }
 });
 
@@ -801,15 +819,57 @@ function getDistance(desc1: number[], desc2: number[]) {
   return Math.sqrt(desc1.reduce((acc, val, i) => acc + Math.pow(val - desc2[i], 2), 0));
 }
 
+import { getEmbeddingFromImage, compareEmbeddings } from './face-logic.js';
+
 app.post('/api/checkin', async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Configuração de empresa necessária no Kiosk." });
 
-  const { faceDescriptor, timestamp, latitude, longitude } = req.body;
-  if (!faceDescriptor) return res.status(400).json({ error: "Rosto não detectado" });
+  const { image_base64, timestamp, latitude, longitude } = req.body;
+  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
 
   try {
-    // 1. BUSCA CONFIGURAÇÕES DE SEGURANÇA DA EMPRESA
+    // 1. EXTRAI O EMBEDDING DA IMAGEM RECEBIDA (NO SERVIDOR)
+    const probeEmbedding = await getEmbeddingFromImage(image_base64);
+    if (!probeEmbedding) {
+      return res.status(400).json({ error: "Rosto não detectado na imagem." });
+    }
+
+    // 2. BUSCA TODOS OS EMBEDDINGS DA EMPRESA NO BANCO
+    const dbEmployees = await prisma.employee.findMany({
+      where: { companyId, faceDescriptor: { not: null } },
+      select: { id: true, name: true, faceDescriptor: true, isExternal: true }
+    });
+
+    if (dbEmployees.length === 0) {
+      return res.status(404).json({ error: "Nenhum rosto cadastrado nesta empresa." });
+    }
+
+    // 3. COMPARAÇÃO 1:N (ALTA PRECISÃO)
+    let bestMatch: any = null;
+    let minDistance = 2.0;
+    const THRESHOLD = 0.55; // Limite rigoroso para SSD Mobilenet
+
+    for (const emp of dbEmployees) {
+      try {
+        const savedEmbedding = JSON.parse(emp.faceDescriptor!);
+        const distance = compareEmbeddings(probeEmbedding, savedEmbedding);
+        
+        if (distance < minDistance) {
+          minDistance = distance;
+          bestMatch = emp;
+        }
+      } catch (err) {}
+    }
+
+    if (!bestMatch || minDistance > THRESHOLD) {
+      return res.status(404).json({ 
+        error: "Rosto não reconhecido", 
+        details: `Menor distância: ${minDistance.toFixed(4)} (Limite: ${THRESHOLD})` 
+      });
+    }
+
+    // 4. RESTANTE DA LÓGICA DE SEGURANÇA E REGISTRO...
     const settings = await prisma.setting.findMany({ where: { companyId } });
     const allowedIp = settings.find(s => s.key === 'ALLOWED_IP')?.value;
     const companyLat = settings.find(s => s.key === 'COMPANY_LAT')?.value;
@@ -818,75 +878,25 @@ app.post('/api/checkin', async (req: any, res) => {
     const disableGeo = settings.find(s => s.key === 'DISABLE_GEO_CHECK')?.value === 'true';
     const disableIp = settings.find(s => s.key === 'DISABLE_IP_CHECK')?.value === 'true';
 
-
-    // Otimização: busca apenas os campos necessários
-    const dbEmployees = await prisma.employee.findMany({
-      where: { companyId, faceDescriptor: { not: null } },
-      select: { id: true, name: true, faceDescriptor: true, isExternal: true }
-    });
-
-
-    console.log(`📋 Total de rostos carregados do banco: ${dbEmployees.length}`);
-
-    let bestMatch: any = null;
-    let minDistanceFound = 2.0; 
-    const THRESHOLD = 0.65; // Tolerância máxima para garantir que o funcionário não seja bloqueado
-
-    for (const emp of dbEmployees) {
-      try {
-        const savedDescriptor = JSON.parse(emp.faceDescriptor!);
-        const distance = getDistance(faceDescriptor, savedDescriptor);
-
-        if (distance < minDistanceFound) {
-          minDistanceFound = distance;
-          bestMatch = emp;
-        }
-      } catch (err) {}
-    }
-
-    if (!bestMatch || minDistanceFound > THRESHOLD) {
-      return res.status(404).json({ 
-        error: "Rosto não cadastrado", 
-        details: `Menor distância encontrada: ${minDistanceFound.toFixed(4)} (Limite: ${THRESHOLD})` 
-      });
-    }
-
-    // 2. OBTENÇÃO DO IP DO CLIENTE
     const clientIp = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || "").split(',')[0].trim();
     const cleanIp = clientIp.replace(/^.*:/, '');
     
     let pointStatus = "VERIFICADO";
 
-    // 5. VALIDAÇÕES DE SEGURANÇA (AUDITORIA SEM BLOQUEIO)
     if (!bestMatch.isExternal) {
-      // VALIDAÇÃO DE IP
       if (!disableIp && allowedIp && allowedIp.trim() !== "") {
-        if (cleanIp !== allowedIp.trim()) {
-          console.warn(`⚠️ ALERTA IP: ${bestMatch.name} bateu de rede desconhecida: ${cleanIp}`);
-          pointStatus = "REDE_DESCONHECIDA";
-        }
+        if (cleanIp !== allowedIp.trim()) pointStatus = "REDE_DESCONHECIDA";
       }
 
-      // VALIDAÇÃO DE GEOLOCALIZAÇÃO
       if (!disableGeo && companyLat && companyLong && allowedRadius) {
         if (latitude && longitude) {
-          const distance = calculateDistance(
-            parseFloat(companyLat), 
-            parseFloat(companyLong), 
-            latitude, 
-            longitude
-          );
-
-          if (distance > parseFloat(allowedRadius)) {
-            console.warn(`⚠️ ALERTA GPS: ${bestMatch.name} bateu fora do local (${distance.toFixed(0)}m)`);
-            pointStatus = "FORA_DO_LOCAL";
-          }
+          const distance = calculateDistance(parseFloat(companyLat), parseFloat(companyLong), latitude, longitude);
+          if (distance > parseFloat(allowedRadius)) pointStatus = "FORA_DO_LOCAL";
         } else {
           pointStatus = "SEM_GPS";
         }
       }
     }
-
 
     // 6. REGISTRO DO PONTO
     const punchTime = timestamp ? new Date(timestamp) : new Date();
@@ -904,7 +914,6 @@ app.post('/api/checkin', async (req: any, res) => {
       orderBy: { timestamp: 'asc' }
     });
 
-    // TRAVA ANTI-DUPLICIDADE: Reduzida para 5 segundos para testes rápidos
     if (logsToday.length > 0) {
       const lastPunch = logsToday[logsToday.length - 1].timestamp;
       const diffMs = Math.abs(punchTime.getTime() - lastPunch.getTime());
@@ -916,7 +925,6 @@ app.post('/api/checkin', async (req: any, res) => {
     const types = ['Entrada', 'Saída Almoço', 'Retorno', 'Saída'];
     const nextType = types[logsToday.length] || 'Extra';
 
-    // Higienização de coordenadas para evitar erros de banco
     const latNum = latitude ? parseFloat(String(latitude)) : null;
     const longNum = longitude ? parseFloat(String(longitude)) : null;
 
@@ -935,16 +943,13 @@ app.post('/api/checkin', async (req: any, res) => {
     });
 
     res.json({ message: `Reconhecido: ${bestMatch.name}`, type: nextType });
-
-    // Dispara comprovantes (E-mail e WhatsApp) de forma assíncrona
     sendPunchVoucher(companyId, bestMatch, log);
 
   } catch (e: any) {
     console.error("❌ [CRITICAL] ERRO NO CHECKIN:", e);
     res.status(500).json({ 
       error: "Erro no servidor de ponto.", 
-      details: e.message,
-      stack: process.env.NODE_ENV === 'development' ? e.stack : undefined 
+      details: e.message 
     });
   }
 });
