@@ -819,9 +819,10 @@ app.post('/api/checkin', async (req: any, res) => {
     const disableIp = settings.find(s => s.key === 'DISABLE_IP_CHECK')?.value === 'true';
 
 
-    // Busca apenas funcionários DAQUELA empresa com biometria cadastrada
+    // Otimização: busca apenas os campos necessários
     const dbEmployees = await prisma.employee.findMany({
-      where: { companyId, faceDescriptor: { not: null } }
+      where: { companyId, faceDescriptor: { not: null } },
+      select: { id: true, name: true, faceDescriptor: true, isExternal: true }
     });
 
 
@@ -829,74 +830,61 @@ app.post('/api/checkin', async (req: any, res) => {
 
     let bestMatch: any = null;
     let minDistanceFound = 2.0; 
-    const THRESHOLD = 0.60; // Ajustado de 0.55 para 0.60 para ser mais tolerante com variações de luz e dispositivos
-
-    console.log("--- COMPARAÇÃO DE DADOS ---");
-    console.log("AMOSTRA KIOSK (3 primeiros):", faceDescriptor?.slice(0, 3));
+    const THRESHOLD = 0.65; // Tolerância máxima para garantir que o funcionário não seja bloqueado
 
     for (const emp of dbEmployees) {
       try {
         const savedDescriptor = JSON.parse(emp.faceDescriptor!);
-        
-        if (emp === dbEmployees[0]) {
-           console.log(`AMOSTRA BANCO (${emp.name}):`, savedDescriptor?.slice(0, 3));
-        }
-        
         const distance = getDistance(faceDescriptor, savedDescriptor);
-        console.log(`DISTÂNCIA PARA ${emp.name}: ${distance.toFixed(4)}`);
 
         if (distance < minDistanceFound) {
           minDistanceFound = distance;
           bestMatch = emp;
         }
-      } catch (err) {
-        console.error("ERRO NO LOOP:", err);
-      }
+      } catch (err) {}
     }
 
-    console.log(`🔍 Tentativa de reconhecimento: Menor distância encontrada = ${minDistanceFound.toFixed(4)} (Limite: ${THRESHOLD})`);
-
     if (!bestMatch || minDistanceFound > THRESHOLD) {
-      return res.status(404).json({ error: "Rosto não cadastrado" });
+      return res.status(404).json({ 
+        error: "Rosto não cadastrado", 
+        details: `Menor distância encontrada: ${minDistanceFound.toFixed(4)} (Limite: ${THRESHOLD})` 
+      });
     }
 
     // 2. OBTENÇÃO DO IP DO CLIENTE
     const clientIp = (req.headers['x-forwarded-for'] as string || req.socket.remoteAddress || "").split(',')[0].trim();
     const cleanIp = clientIp.replace(/^.*:/, '');
     
-    console.log(`🌐 TENTATIVA DE PONTO - IP: ${cleanIp}`);
+    let pointStatus = "VERIFICADO";
 
-    // 5. VALIDAÇÕES DE SEGURANÇA (SEGMENTADAS POR TIPO DE COLABORADOR)
-    // Se o colaborador NÃO for externo, aplicamos as travas de IP e GPS (se não estiverem desativadas globalmente)
+    // 5. VALIDAÇÕES DE SEGURANÇA (AUDITORIA SEM BLOQUEIO)
     if (!bestMatch.isExternal) {
       // VALIDAÇÃO DE IP
       if (!disableIp && allowedIp && allowedIp.trim() !== "") {
         if (cleanIp !== allowedIp.trim()) {
-          console.warn(`🚫 BLOQUEIO IP: Tentativa de ${cleanIp} mas o permitido é ${allowedIp}`);
-          return res.status(403).json({ error: "Rede não autorizada. Conecte-se ao Wi-Fi da empresa." });
+          console.warn(`⚠️ ALERTA IP: ${bestMatch.name} bateu de rede desconhecida: ${cleanIp}`);
+          pointStatus = "REDE_DESCONHECIDA";
         }
       }
 
       // VALIDAÇÃO DE GEOLOCALIZAÇÃO
       if (!disableGeo && companyLat && companyLong && allowedRadius) {
-        if (!latitude || !longitude) {
-          return res.status(400).json({ error: "Localização necessária para bater ponto." });
-        }
+        if (latitude && longitude) {
+          const distance = calculateDistance(
+            parseFloat(companyLat), 
+            parseFloat(companyLong), 
+            latitude, 
+            longitude
+          );
 
-        const distance = calculateDistance(
-          parseFloat(companyLat), 
-          parseFloat(companyLong), 
-          latitude, 
-          longitude
-        );
-
-        if (distance > parseFloat(allowedRadius)) {
-          console.warn(`🚫 BLOQUEIO GPS: Distância de ${distance.toFixed(0)}m excede o limite de ${allowedRadius}m`);
-          return res.status(403).json({ error: "Você está fora do local permitido para bater ponto." });
+          if (distance > parseFloat(allowedRadius)) {
+            console.warn(`⚠️ ALERTA GPS: ${bestMatch.name} bateu fora do local (${distance.toFixed(0)}m)`);
+            pointStatus = "FORA_DO_LOCAL";
+          }
+        } else {
+          pointStatus = "SEM_GPS";
         }
       }
-    } else {
-      console.log(`✅ COLABORADOR EXTERNO: Ignorando travas de rede/GPS para ${bestMatch.name}`);
     }
 
 
@@ -917,18 +905,16 @@ app.post('/api/checkin', async (req: any, res) => {
       orderBy: { timestamp: 'asc' }
     });
 
-    // TRAVA ANTI-DUPLICIDADE: Se houve uma batida nos últimos 20 segundos, ignora
+    // TRAVA ANTI-DUPLICIDADE: Reduzida para 5 segundos para testes rápidos
     if (logsToday.length > 0) {
       const lastPunch = logsToday[logsToday.length - 1].timestamp;
       const diffMs = Math.abs(punchTime.getTime() - lastPunch.getTime());
-      if (diffMs < 20 * 1000) {
-        return res.status(403).json({ error: "Aguarde 20 segundos entre as batidas." });
+      if (diffMs < 5 * 1000) {
+        return res.status(403).json({ error: "Aguarde 5 segundos entre as batidas." });
       }
     }
 
-    if (logsToday.length >= 4) {
-      return res.status(403).json({ error: `${bestMatch.name}, você já bateu todos os pontos hoje!` });
-    }
+    // Removida a trava de 4 pontos (pode bater quantos quiser)
 
     const types = ['Entrada', 'Saída Almoço', 'Retorno', 'Saída'];
     const nextType = types[logsToday.length];
@@ -939,7 +925,11 @@ app.post('/api/checkin', async (req: any, res) => {
         employeeId: bestMatch.id,
         employeeName: bestMatch.name,
         recordType: nextType,
-        timestamp: punchTime
+        timestamp: punchTime,
+        ip: cleanIp,
+        latitude: latitude || null,
+        longitude: longitude || null,
+        status: pointStatus
       }
     });
 

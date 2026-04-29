@@ -205,8 +205,8 @@ export default function App() {
         }
       }
       
-      // Ajustado para 500ms para dar mais fôlego ao processador mobile
-      timeoutId = setTimeout(detectionLoop, 500);
+      // Ajustado para 100ms para reconhecimento instantâneo
+      timeoutId = setTimeout(detectionLoop, 100);
     };
 
     detectionLoop();

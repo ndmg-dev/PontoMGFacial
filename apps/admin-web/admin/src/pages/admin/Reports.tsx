@@ -618,15 +618,37 @@ export default function ReportsAdmin() {
                         
                         <td className="px-6 py-5">
                           <div className="flex items-center gap-3">
-                             {[0,1,2,3].map(i => (
-                               <div key={i} className={`px-2.5 py-1.5 rounded-lg font-mono text-[11px] font-bold border ${
-                                 item.items[i] 
-                                   ? 'bg-slate-800 text-slate-200 border-slate-700 group-hover:border-[#03DAC6]/20' 
-                                   : 'bg-slate-900/50 text-slate-700 border-dashed border-slate-800'
-                               }`}>
-                                 {item.items[i] ? new Date(item.items[i].timestamp).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}) : '--:--'}
-                               </div>
-                             ))}
+                             {[0,1,2,3].map(i => {
+                               const log = item.items[i];
+                               const hasWarning = log && log.status && log.status !== "VERIFICADO";
+                               
+                               return (
+                                 <div key={i} className={`relative group/log px-2.5 py-1.5 rounded-lg font-mono text-[11px] font-bold border flex items-center gap-1.5 ${
+                                   log 
+                                     ? 'bg-slate-800 text-slate-200 border-slate-700 group-hover:border-[#03DAC6]/20' 
+                                     : 'bg-slate-900/50 text-slate-700 border-dashed border-slate-800'
+                                 }`}>
+                                   {log ? new Date(log.timestamp).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}) : '--:--'}
+                                   
+                                   {hasWarning && (
+                                     <AlertCircle 
+                                       size={10} 
+                                       className={`${log.status === 'FORA_DO_LOCAL' ? 'text-rose-500' : 'text-amber-500'} animate-pulse`} 
+                                     />
+                                   )}
+
+                                   {/* TOOLTIP DE SEGURANÇA */}
+                                   {hasWarning && (
+                                     <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-32 p-2 bg-slate-950 border border-slate-800 rounded-lg shadow-2xl opacity-0 group-hover/log:opacity-100 transition-opacity pointer-events-none z-50 text-[8px] font-black uppercase text-center">
+                                       <p className={log.status === 'FORA_DO_LOCAL' ? 'text-rose-400' : 'text-amber-400'}>
+                                         {log.status === 'FORA_DO_LOCAL' ? 'Fora do Local' : 
+                                          log.status === 'REDE_DESCONHECIDA' ? 'Wi-Fi Desconhecido' : 'Sem GPS'}
+                                       </p>
+                                     </div>
+                                   )}
+                                 </div>
+                               );
+                             })}
                           </div>
                         </td>
 
