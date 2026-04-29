@@ -38,6 +38,7 @@ export default function SettingsPage() {
   const [companyCnpj, setCompanyCnpj] = useState("");
   const [companyAddress, setCompanyAddress] = useState("");
   const [allowedIp, setAllowedIp] = useState("");
+  const [companyLat, setCompanyLat] = useState("");
   const [companyLong, setCompanyLong] = useState("");
   const [allowedRadius, setAllowedRadius] = useState(50);
   const [disableGeo, setDisableGeo] = useState(false);
