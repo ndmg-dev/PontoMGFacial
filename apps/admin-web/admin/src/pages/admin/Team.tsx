@@ -209,7 +209,7 @@ export default function TeamAdmin() {
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
         {/* FORMULÁRIO (CADASTRO/EDIÇÃO) */}
-        <div className="xl:col-span-1 bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2rem] p-8 shadow-xl h-fit sticky top-8">
+        <div className="xl:col-span-1 bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2rem] p-8 shadow-xl h-fit sticky top-8 max-h-[calc(100vh-100px)] overflow-y-auto custom-scrollbar">
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-3">
               <div className={`p-2.5 rounded-xl border shadow-[0_0_15px_rgba(3,218,198,0.1)] ${editingId ? 'bg-amber-500/10 border-amber-500/20' : 'bg-[#03DAC6]/10 border-[#03DAC6]/20'}`}>
