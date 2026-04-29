@@ -1481,11 +1481,97 @@ async function sendMonthlyReports() {
     const monthName = lastMonth.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
 
     for (const company of companies) {
-      const employees = await prisma.employee.findMany({ where: { companyId: company.id } });
+      const employees = await prisma.employee.findMany({ 
+        where: { companyId: company.id },
+        include: { schedules: true }
+      });
+      const holidays = await getHolidaysForYear(company.id, lastMonth.getFullYear());
+      
+      const startOfLastMonth = new Date(lastMonth.getFullYear(), lastMonth.getMonth(), 1);
+      const endOfLastMonth = new Date(lastMonth.getFullYear(), lastMonth.getMonth() + 1, 0);
+      const startStr = startOfLastMonth.toISOString().split('T')[0];
+      const endStr = endOfLastMonth.toISOString().split('T')[0];
+
       console.log(`🏢 Processando empresa: ${company.name} (${employees.length} funcionários)`);
 
       for (const emp of employees) {
-        const message = `Olá *${emp.name}*!\n\nSeu relatório de ponto referente a *${monthName}* na empresa *${company.name}* já está disponível.`;
+        // Busca logs e justificativas do mês anterior para este funcionário
+        const [logs, justifications] = await Promise.all([
+          prisma.timeLog.findMany({ 
+            where: { 
+              employeeId: emp.id, 
+              timestamp: { gte: startOfLastMonth, lte: new Date(endOfLastMonth.getTime() + 86399999) } 
+            },
+            orderBy: { timestamp: 'asc' }
+          }),
+          prisma.justification.findMany({
+            where: { employeeId: emp.id, date: { gte: startStr, lte: endStr }, active: true }
+          })
+        ]);
+
+        let totalWorkedMinutes = 0;
+        let totalExpectedMinutes = 0;
+        let totalBalanceMinutes = 0;
+
+        // Loop pelos dias do mês para calcular o saldo
+        let curr = new Date(startOfLastMonth);
+        while (curr <= endOfLastMonth) {
+          const dateKey = curr.toISOString().split('T')[0];
+          const dayOfWeek = curr.getDay();
+          const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+          const isHoliday = holidays.includes(dateKey);
+          const isBusinessDay = !isWeekend && !isHoliday;
+
+          const dayLogs = logs.filter(l => l.timestamp.toISOString().split('T')[0] === dateKey);
+          const justification = justifications.find(j => j.date === dateKey);
+
+          const customSchedule = (emp as any).schedules?.find((s: any) => s.dayOfWeek === dayOfWeek);
+          const currentWorkload = customSchedule ? customSchedule.workload : (emp.workload || 8.0);
+          const currentLunch = customSchedule ? customSchedule.lunchDuration : (emp.lunchDuration || 60);
+
+          let dayWorkedMinutes = 0;
+          if (dayLogs.length >= 2) {
+            for (let i = 0; i < dayLogs.length - 1; i += 2) {
+              const s = new Date(dayLogs[i].timestamp).getTime();
+              const e = new Date(dayLogs[i+1].timestamp).getTime();
+              dayWorkedMinutes += (e - s) / (1000 * 60);
+            }
+            
+            // Ajuste de almoço (se bateu 3 ou mais pontos)
+            if (dayLogs.length >= 3) {
+              const out = new Date(dayLogs[1].timestamp).getTime();
+              const ins = new Date(dayLogs[2].timestamp).getTime();
+              const actualLunch = (ins - out) / (1000 * 60);
+              const lunchDiff = actualLunch - currentLunch;
+              if (lunchDiff < 0) dayWorkedMinutes += Math.abs(lunchDiff); // Ganhou tempo
+              else if (lunchDiff > 0) dayWorkedMinutes -= lunchDiff; // Perdeu tempo
+            }
+          }
+
+          let balance = 0;
+          if (dayWorkedMinutes > 0) {
+            const expected = currentWorkload * 60;
+            balance = isBusinessDay ? (dayWorkedMinutes - expected) : dayWorkedMinutes;
+          } else if (isBusinessDay && !justification) {
+            balance = -currentWorkload * 60;
+          }
+
+          // Se justificado, o saldo do dia zera (abono)
+          if (justification && balance < 0) balance = 0;
+
+          totalWorkedMinutes += dayWorkedMinutes;
+          totalBalanceMinutes += balance;
+          
+          curr.setDate(curr.getDate() + 1);
+        }
+
+        const workedHours = Math.floor(totalWorkedMinutes / 60);
+        const workedMins = Math.round(totalWorkedMinutes % 60);
+        const balanceHours = Math.floor(Math.abs(totalBalanceMinutes) / 60);
+        const balanceMins = Math.round(Math.abs(totalBalanceMinutes) % 60);
+        const balanceSign = totalBalanceMinutes >= 0 ? "+" : "-";
+
+        const message = `Olá *${emp.name}*!\n\nSeu fechamento de ponto referente a *${monthName}* na empresa *${company.name}* foi concluído:\n\n⏱️ Total Trabalhado: *${workedHours}h ${workedMins}m*\n⚖️ Saldo do Mês: *${balanceSign}${balanceHours}h ${balanceMins}m*\n\n_Este é um resumo automático enviado pelo sistema Ponto MG._`;
         
         if (emp.phone) {
           sendWhatsApp(company.id, emp.phone, message);
@@ -1493,20 +1579,20 @@ async function sendMonthlyReports() {
 
         const emailHtml = `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 10px; overflow: hidden;">
-            <div style="background: #6200EE; padding: 30px; text-align: center;">
-              <h1 style="color: #fff; margin: 0; font-size: 24px;">Relatório Mensal de Ponto</h1>
-              <p style="color: rgba(255,255,255,0.8); margin: 5px 0;">Empresa: ${company.name}</p>
-              <p style="color: rgba(255,255,255,0.8); margin: 5px 0;">Referente a ${monthName}</p>
+            <div style="background: #03DAC6; padding: 30px; text-align: center;">
+              <h1 style="color: #000; margin: 0; font-size: 24px;">Relatório Mensal de Ponto</h1>
+              <p style="color: rgba(0,0,0,0.6); margin: 5px 0;">Empresa: ${company.name}</p>
+              <p style="color: rgba(0,0,0,0.6); margin: 5px 0;">Referente a ${monthName}</p>
             </div>
             <div style="padding: 30px; color: #333;">
               <p>Olá, <strong>${emp.name}</strong>.</p>
-              <p>Seu fechamento de ponto do mês anterior foi concluído.</p>
-              <div style="background: #f9f9f9; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #6200EE;">
-                <p style="margin: 5px 0;"><strong>Colaborador:</strong> ${emp.name}</p>
-                <p style="margin: 5px 0;"><strong>Empresa:</strong> ${company.name}</p>
+              <p>Seu fechamento de ponto do mês anterior foi concluído com os seguintes resultados:</p>
+              <div style="background: #f9f9f9; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #03DAC6;">
+                <p style="margin: 5px 0;"><strong>Total Trabalhado:</strong> ${workedHours}h ${workedMins}m</p>
+                <p style="margin: 5px 0;"><strong>Saldo do Mês:</strong> ${balanceSign}${balanceHours}h ${balanceMins}m</p>
                 <p style="margin: 5px 0;"><strong>Período:</strong> ${monthName}</p>
               </div>
-              <p>Para visualizar o espelho de ponto completo, acesse o portal da empresa.</p>
+              <p>Em caso de dúvidas, entre em contato com o RH da empresa.</p>
             </div>
           </div>
         `;
@@ -1522,10 +1608,123 @@ async function sendMonthlyReports() {
   }
 }
 
+async function sendWeeklyReports() {
+  console.log("📅 [CRON] Iniciando geração de relatórios semanais...");
+  try {
+    const companies = await prisma.company.findMany({ where: { active: true } });
+    const today = new Date();
+    
+    // Calcula a semana passada (Segunda a Domingo)
+    const lastMonday = new Date(today);
+    lastMonday.setDate(today.getDate() - today.getDay() - 6); // Volta para a segunda anterior
+    lastMonday.setHours(0, 0, 0, 0);
+    
+    const lastSunday = new Date(lastMonday);
+    lastSunday.setDate(lastMonday.getDate() + 6);
+    lastSunday.setHours(23, 59, 59, 999);
+
+    const periodStr = `${lastMonday.toLocaleDateString('pt-BR')} a ${lastSunday.toLocaleDateString('pt-BR')}`;
+    const startStr = lastMonday.toISOString().split('T')[0];
+    const endStr = lastSunday.toISOString().split('T')[0];
+
+    for (const company of companies) {
+      const employees = await prisma.employee.findMany({ 
+        where: { companyId: company.id },
+        include: { schedules: true }
+      });
+      const holidays = await getHolidaysForYear(company.id, lastMonday.getFullYear());
+
+      for (const emp of employees) {
+        const [logs, justifications] = await Promise.all([
+          prisma.timeLog.findMany({ 
+            where: { 
+              employeeId: emp.id, 
+              timestamp: { gte: lastMonday, lte: lastSunday } 
+            },
+            orderBy: { timestamp: 'asc' }
+          }),
+          prisma.justification.findMany({
+            where: { employeeId: emp.id, date: { gte: startStr, lte: endStr }, active: true }
+          })
+        ]);
+
+        let totalWorkedMinutes = 0;
+        let totalBalanceMinutes = 0;
+
+        let curr = new Date(lastMonday);
+        while (curr <= lastSunday) {
+          const dateKey = curr.toISOString().split('T')[0];
+          const dayOfWeek = curr.getDay();
+          const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+          const isHoliday = holidays.includes(dateKey);
+          const isBusinessDay = !isWeekend && !isHoliday;
+
+          const dayLogs = logs.filter(l => l.timestamp.toISOString().split('T')[0] === dateKey);
+          const justification = justifications.find(j => j.date === dateKey);
+
+          const customSchedule = (emp as any).schedules?.find((s: any) => s.dayOfWeek === dayOfWeek);
+          const currentWorkload = customSchedule ? customSchedule.workload : (emp.workload || 8.0);
+          const currentLunch = customSchedule ? customSchedule.lunchDuration : (emp.lunchDuration || 60);
+
+          let dayWorkedMinutes = 0;
+          if (dayLogs.length >= 2) {
+            for (let i = 0; i < dayLogs.length - 1; i += 2) {
+              const s = new Date(dayLogs[i].timestamp).getTime();
+              const e = new Date(dayLogs[i+1].timestamp).getTime();
+              dayWorkedMinutes += (e - s) / (1000 * 60);
+            }
+            if (dayLogs.length >= 3) {
+              const out = new Date(dayLogs[1].timestamp).getTime();
+              const ins = new Date(dayLogs[2].timestamp).getTime();
+              const actualLunch = (ins - out) / (1000 * 60);
+              const lunchDiff = actualLunch - currentLunch;
+              if (lunchDiff < 0) dayWorkedMinutes += Math.abs(lunchDiff);
+              else if (lunchDiff > 0) dayWorkedMinutes -= lunchDiff;
+            }
+          }
+
+          let balance = 0;
+          if (dayWorkedMinutes > 0) {
+            const expected = currentWorkload * 60;
+            balance = isBusinessDay ? (dayWorkedMinutes - expected) : dayWorkedMinutes;
+          } else if (isBusinessDay && !justification) {
+            balance = -currentWorkload * 60;
+          }
+          if (justification && balance < 0) balance = 0;
+
+          totalWorkedMinutes += dayWorkedMinutes;
+          totalBalanceMinutes += balance;
+          curr.setDate(curr.getDate() + 1);
+        }
+
+        const workedHours = Math.floor(totalWorkedMinutes / 60);
+        const workedMins = Math.round(totalWorkedMinutes % 60);
+        const balanceHours = Math.floor(Math.abs(totalBalanceMinutes) / 60);
+        const balanceMins = Math.round(Math.abs(totalBalanceMinutes) % 60);
+        const balanceSign = totalBalanceMinutes >= 0 ? "+" : "-";
+
+        const message = `Olá *${emp.name}*!\n\nSeu resumo da *semana passada* (${periodStr}) chegou:\n\n⏱️ Horas Trabalhadas: *${workedHours}h ${workedMins}m*\n⚖️ Saldo da Semana: *${balanceSign}${balanceHours}h ${balanceMins}m*\n\n_Dica: Se houver divergência, procure o RH esta semana._`;
+        
+        if (emp.phone) {
+          sendWhatsApp(company.id, emp.phone, message);
+        }
+      }
+    }
+    console.log("✅ [CRON] Todos os relatórios semanais foram disparados.");
+  } catch (err: any) {
+    console.error("❌ [CRON] Erro ao processar relatórios semanais:", err.message);
+  }
+}
+
 
 // Agenda para todo dia 01 do mês às 08:00
 cron.schedule('0 8 1 * *', () => {
   sendMonthlyReports();
+});
+
+// Agenda para toda Segunda-feira às 08:00
+cron.schedule('0 8 * * 1', () => {
+  sendWeeklyReports();
 });
 
 // Rota para capturar o IP atual e salvar como ALLOWED_IP
