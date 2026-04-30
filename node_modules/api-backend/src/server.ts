@@ -7,7 +7,6 @@ import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import cron from 'node-cron';
 import axios from 'axios';
-import { getEmbeddingFromImage, compareEmbeddings } from './face-logic.js';
 
 
 // 1. Configuração de Fuso Horário
@@ -740,16 +739,13 @@ app.delete('/api/employees/:id', authMiddleware, async (req: any, res) => {
 
 app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { image_base64 } = req.body;
-  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
+  const { faceDescriptor } = req.body;
+  if (!faceDescriptor) return res.status(400).json({ error: "Dados faciais não recebidos." });
 
   try {
-    const embedding = await getEmbeddingFromImage(image_base64);
-    if (!embedding) return res.status(400).json({ error: "Rosto não detectado." });
-
     const employee = await prisma.employee.update({
       where: { id: req.params.id, companyId },
-      data: { faceDescriptor: JSON.stringify(embedding) }
+      data: { faceDescriptor: JSON.stringify(faceDescriptor) }
     });
 
     res.json({ success: true, message: "Biometria atualizada." });
@@ -822,15 +818,11 @@ app.post('/api/checkin', async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Configuração de empresa necessária no Kiosk." });
 
-  const { image_base64, timestamp, latitude, longitude } = req.body;
-  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
+  const { faceDescriptor, timestamp, latitude, longitude } = req.body;
+  if (!faceDescriptor) return res.status(400).json({ error: "Rosto não detectado." });
 
   try {
-    // 1. EXTRAI EMBEDDING NO SERVIDOR
-    const probeEmbedding = await getEmbeddingFromImage(image_base64);
-    if (!probeEmbedding) return res.status(400).json({ error: "Rosto não detectado na imagem." });
-
-    // 2. BUSCA TODOS
+    // 2. BUSCA TODOS OS EMBEDDINGS DA EMPRESA NO BANCO (INCLUINDO DADOS DE CONTATO)
     const dbEmployees = await prisma.employee.findMany({
       where: { companyId, faceDescriptor: { not: null } },
       select: { id: true, name: true, faceDescriptor: true, isExternal: true, phone: true, email: true }
@@ -838,15 +830,16 @@ app.post('/api/checkin', async (req: any, res) => {
 
     if (dbEmployees.length === 0) return res.status(404).json({ error: "Nenhum rosto cadastrado." });
 
-    // 3. COMPARAÇÃO
+    // 3. COMPARAÇÃO MATEMÁTICA PURA (ESTÁVEL E LEVE)
     let bestMatch: any = null;
     let minDistance = 2.0;
-    const THRESHOLD = 0.55;
+    const THRESHOLD = 0.60;
 
     for (const emp of dbEmployees) {
       try {
         const savedEmbedding = JSON.parse(emp.faceDescriptor!);
-        const distance = compareEmbeddings(probeEmbedding, savedEmbedding);
+        const distance = Math.sqrt(faceDescriptor.reduce((acc: number, val: number, i: number) => acc + Math.pow(val - savedEmbedding[i], 2), 0));
+        
         if (distance < minDistance) {
           minDistance = distance;
           bestMatch = emp;
