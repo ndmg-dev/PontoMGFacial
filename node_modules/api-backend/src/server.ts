@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import cron from 'node-cron';
 import axios from 'axios';
+import { getDescriptorFromImage, calculateDistance } from './face-engine.js';
 
 
 // 1. Configuração de Fuso Horário
@@ -739,16 +740,19 @@ app.delete('/api/employees/:id', authMiddleware, async (req: any, res) => {
 
 app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { faceDescriptor } = req.body;
-  if (!faceDescriptor) return res.status(400).json({ error: "Dados faciais não recebidos." });
+  const { image_base64 } = req.body;
+  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
 
   try {
+    const descriptor = await getDescriptorFromImage(image_base64);
+    if (!descriptor) return res.status(400).json({ error: "Rosto não detectado na imagem." });
+
     const employee = await prisma.employee.update({
       where: { id: req.params.id, companyId },
-      data: { faceDescriptor: JSON.stringify(faceDescriptor) }
+      data: { faceDescriptor: JSON.stringify(descriptor) }
     });
 
-    res.json({ success: true, message: "Biometria atualizada." });
+    res.json({ success: true, message: "Biometria atualizada com sucesso." });
     await createAuditLog(companyId, 'CADASTROU_FACE', 'Employee', req.user?.name || 'Gestor', { employeeId: employee.id, employeeName: employee.name });
   } catch (err: any) {
     res.status(500).json({ error: "Erro ao salvar biometria.", details: err.message });
@@ -818,28 +822,31 @@ app.post('/api/checkin', async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Configuração de empresa necessária no Kiosk." });
 
-  const { faceDescriptor, timestamp, latitude, longitude } = req.body;
-  if (!faceDescriptor) return res.status(400).json({ error: "Rosto não detectado." });
+  const { image_base64, timestamp, latitude, longitude } = req.body;
+  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
 
   try {
-    // 2. BUSCA TODOS OS EMBEDDINGS DA EMPRESA NO BANCO (INCLUINDO DADOS DE CONTATO)
+    // 1. EXTRAÇÃO DE EMBEDDING NO SERVIDOR (ALTA PRECISÃO)
+    const probeDescriptor = await getDescriptorFromImage(image_base64);
+    if (!probeDescriptor) return res.status(400).json({ error: "Rosto não reconhecido na foto." });
+
+    // 2. BUSCA TODOS OS EMBEDDINGS DA EMPRESA
     const dbEmployees = await prisma.employee.findMany({
       where: { companyId, faceDescriptor: { not: null } },
       select: { id: true, name: true, faceDescriptor: true, isExternal: true, phone: true, email: true }
     });
 
-    if (dbEmployees.length === 0) return res.status(404).json({ error: "Nenhum rosto cadastrado." });
+    if (dbEmployees.length === 0) return res.status(404).json({ error: "Nenhum funcionário com biometria cadastrada." });
 
-    // 3. COMPARAÇÃO MATEMÁTICA PURA (ESTÁVEL E LEVE)
+    // 3. COMPARAÇÃO NO SERVIDOR
     let bestMatch: any = null;
     let minDistance = 2.0;
-    const THRESHOLD = 0.60;
+    const THRESHOLD = 0.55;
 
     for (const emp of dbEmployees) {
       try {
         const savedEmbedding = JSON.parse(emp.faceDescriptor!);
-        const distance = Math.sqrt(faceDescriptor.reduce((acc: number, val: number, i: number) => acc + Math.pow(val - savedEmbedding[i], 2), 0));
-        
+        const distance = calculateDistance(probeDescriptor, savedEmbedding);
         if (distance < minDistance) {
           minDistance = distance;
           bestMatch = emp;
@@ -848,7 +855,7 @@ app.post('/api/checkin', async (req: any, res) => {
     }
 
     if (!bestMatch || minDistance > THRESHOLD) {
-      return res.status(404).json({ error: "Rosto não reconhecido" });
+      return res.status(404).json({ error: "Rosto não identificado" });
     }
 
     // 4. RESTANTE DA LÓGICA DE SEGURANÇA E REGISTRO...

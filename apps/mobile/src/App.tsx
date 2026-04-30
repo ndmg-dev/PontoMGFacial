@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import { RefreshCw, CheckCircle2, XCircle, ScanLine, Shield, ArrowRight, Clock } from 'lucide-react';
 import { FaceDetection } from '@mediapipe/face_detection';
 import * as cam from '@mediapipe/camera_utils';
-import * as faceapi from 'face-api.js';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3333';
 
@@ -35,26 +34,12 @@ export default function App() {
     }
   }, []);
 
-  // 1. CARREGAR MODELOS FACE-API (V8.3 - TINY COM ALTA SENSIBILIDADE)
+  // 1. CARREGAMENTO ULTRA-RÁPIDO (SEM FACE-API NO CELULAR)
   useEffect(() => {
-    const loadModels = async () => {
-      try {
-        const MODEL_URL = '/models';
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL), // USANDO TINY (COMPATÍVEL)
-          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-        ]);
-        console.log("✅ Modelos Carregados com Sucesso");
-        setStatus('IDLE');
-        setMessage('Aproxime o rosto');
-      } catch (err) {
-        setStatus('ERROR');
-        setMessage('Erro ao carregar IA');
-      }
-    };
-    loadModels();
-  }, []);
+    if (isConfiguring) return;
+    setStatus('IDLE');
+    setMessage('Aproxime o rosto');
+  }, [isConfiguring]);
 
   // 2. CICLO DE VIDA DO MEDIAPIPE (DETECÇÃO RÁPIDA)
   useEffect(() => {
@@ -64,6 +49,7 @@ export default function App() {
     let faceDetection: FaceDetection | null = null;
 
     const startCamera = async () => {
+      // Pequeno delay para renderização do DOM
       await new Promise(r => setTimeout(r, 400));
       if (!videoRef.current) return;
 
@@ -71,10 +57,10 @@ export default function App() {
         locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
       });
 
-      faceDetection.setOptions({ model: 'short', minDetectionConfidence: 0.65 });
+      faceDetection.setOptions({ model: 'short', minDetectionConfidence: 0.7 });
 
       faceDetection.onResults((results) => {
-        if (results.detections.length > 0 && !isLocked.current) {
+        if (results.detections.length > 0 && !isLocked.current && status === 'IDLE') {
           handleFaceDetected();
         }
       });
@@ -103,83 +89,64 @@ export default function App() {
 
   const handleFaceDetected = async () => {
     if (isLocked.current || !videoRef.current) return;
-    isLocked.current = true;
+    isLocked.current = true; // Trava imediata para velocidade
 
+    // 1. CAPTURA A FOTO INSTANTANEAMENTE
     if (canvasRef.current && videoRef.current) {
       const ctx = canvasRef.current.getContext('2d');
       canvasRef.current.width = videoRef.current.videoWidth;
       canvasRef.current.height = videoRef.current.videoHeight;
       ctx?.drawImage(videoRef.current, 0, 0);
-    }
+      const imageBase64 = canvasRef.current.toDataURL('image/jpeg', 0.7); // Foto leve
 
-    setStatus('RECOGNIZING');
+      // 2. MUDA PARA RECOGNIZING E MANDA PARA O SERVIDOR
+      setStatus('RECOGNIZING');
+      sendToServer(imageBase64);
+    }
   };
 
-  // 3. PROCESSAMENTO DE ALTA SENSIBILIDADE (V8.3)
-  useEffect(() => {
-    if (status !== 'RECOGNIZING') return;
-
-    const runRecognition = async () => {
-      setMessage('Identificando...');
+  const sendToServer = async (imageBase64: string) => {
+    setMessage('Identificando...');
+    try {
+      // Geolocalização rápida
+      let coords = { lat: 0, lng: 0 };
       try {
-        await new Promise(r => setTimeout(r, 800)); // Tempo para hardware respirar
+        const pos: any = await new Promise((res, rej) => 
+          navigator.geolocation.getCurrentPosition(res, rej, { timeout: 1500 })
+        );
+        coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      } catch {}
 
-        if (!canvasRef.current) throw new Error("Erro de captura.");
+      const response = await fetch(`${API_URL}/api/checkin`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-tenant-id': companyId
+        },
+        body: JSON.stringify({
+          image_base64: imageBase64,
+          latitude: coords.lat,
+          longitude: coords.lng,
+          timestamp: new Date().toISOString()
+        })
+      });
 
-        // CONFIGURAÇÃO DE ALTA PRECISÃO NO MOTOR TINY
-        const detection = await faceapi
-          .detectSingleFace(canvasRef.current, new faceapi.TinyFaceDetectorOptions({
-            inputSize: 512, // Tamanho maior = mais detalhe (Max 512)
-            scoreThreshold: 0.1 // Menor threshold = muito mais sensível
-          }))
-          .withFaceLandmarks()
-          .withFaceDescriptor();
+      const data = await response.json();
 
-        if (!detection) {
-          throw new Error('Rosto não lido. Aproxime mais.');
-        }
-
-        let coords = { lat: 0, lng: 0 };
-        try {
-          const pos: any = await new Promise((res, rej) => 
-            navigator.geolocation.getCurrentPosition(res, rej, { timeout: 2000 })
-          );
-          coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        } catch {}
-
-        const response = await fetch(`${API_URL}/api/checkin`, {
-          method: 'POST',
-          headers: { 
-            'Content-Type': 'application/json',
-            'x-tenant-id': companyId
-          },
-          body: JSON.stringify({
-            faceDescriptor: Array.from(detection.descriptor),
-            latitude: coords.lat,
-            longitude: coords.lng,
-            timestamp: new Date().toISOString()
-          })
-        });
-
-        const data = await response.json();
-
-        if (response.ok) {
-          setEmployeeName(data.message.replace('Reconhecido: ', ''));
-          setPunchType(data.type);
-          setLogsToday(data.logsToday || []);
-          setStatus('SUCCESS');
-        } else {
-          throw new Error(data.error || 'Não reconhecido');
-        }
-      } catch (err: any) {
-        setStatus('ERROR');
-        setMessage(err.message);
-        setTimeout(resetApp, 3000);
+      if (response.ok) {
+        setEmployeeName(data.message.replace('Reconhecido: ', ''));
+        setPunchType(data.type);
+        setLogsToday(data.logsToday || []);
+        setStatus('SUCCESS');
+      } else {
+        throw new Error(data.error || 'Não reconhecido');
       }
-    };
-
-    runRecognition();
-  }, [status === 'RECOGNIZING']);
+    } catch (err: any) {
+      setStatus('ERROR');
+      setMessage(err.message);
+      setTimeout(resetApp, 3000);
+    }
+  };
 
   const resetApp = () => {
     isLocked.current = false;
@@ -193,7 +160,7 @@ export default function App() {
         <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-[2.5rem] p-8 shadow-2xl text-center">
           <Shield className="w-16 h-16 text-[#03DAC6] mx-auto mb-6" />
           <h1 className="text-2xl font-black text-white mb-2 uppercase italic tracking-tighter leading-none">Vínculo de Empresa</h1>
-          <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-8">Bio-Sync V8.3</p>
+          <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-8">Bio-Sync V9.0 Flash</p>
           <input 
             type="text" 
             placeholder="ID da Empresa"
@@ -229,21 +196,15 @@ export default function App() {
         </div>
         <div className="bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-800 flex items-center gap-2">
            <div className="w-1.5 h-1.5 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_8px_#03DAC6]" />
-           <span className="text-[9px] font-black text-white tracking-widest uppercase">Bio-Sync V8.3</span>
+           <span className="text-[9px] font-black text-white tracking-widest uppercase">Bio-Sync V9.0</span>
         </div>
       </div>
 
       <div className="flex-1 flex items-center justify-center px-4">
         <div className="relative w-full max-w-sm aspect-[3/4] rounded-[3.5rem] overflow-hidden border-[8px] border-slate-900 shadow-2xl bg-black">
           
-          {status === 'IDLE' ? (
-            <video ref={videoRef} className="w-full h-full object-cover scale-x-[-1]" playsInline muted />
-          ) : (
-            <div className="w-full h-full bg-slate-900 flex items-center justify-center">
-               <canvas ref={canvasRef} className="hidden" />
-               <RefreshCw size={60} className="animate-spin text-[#03DAC6] opacity-10" />
-            </div>
-          )}
+          <video ref={videoRef} className={`w-full h-full object-cover scale-x-[-1] ${status !== 'IDLE' ? 'opacity-20 grayscale' : ''}`} playsInline muted />
+          <canvas ref={canvasRef} className="hidden" />
 
           {/* SUCESSO */}
           {status === 'SUCCESS' && (
@@ -279,15 +240,15 @@ export default function App() {
           {/* ERRO */}
           {status === 'ERROR' && (
             <div className="absolute inset-0 bg-rose-600 flex flex-col items-center justify-center p-10 text-white animate-in fade-in duration-300 z-50 text-center">
-              <XCircle size={100} className="mb-6 animate-pulse" />
+              <XCircle size={100} className="mb-6" />
               <h2 className="text-3xl font-black mb-2 uppercase tracking-tighter italic">FALHA</h2>
               <p className="text-sm font-bold opacity-90 uppercase leading-relaxed">{message}</p>
-              <p className="mt-8 text-[8px] opacity-50 uppercase tracking-widest">Aguarde 3 segundos...</p>
+              <p className="mt-8 text-[8px] opacity-60 uppercase tracking-widest italic">Tentando novamente em instantes...</p>
             </div>
           )}
 
           {status === 'RECOGNIZING' && (
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-md flex flex-col items-center justify-center text-white z-40">
+            <div className="absolute inset-0 bg-black/40 backdrop-blur-sm flex flex-col items-center justify-center text-white z-40">
               <RefreshCw size={60} className="animate-spin text-[#03DAC6]" />
               <p className="mt-4 text-[10px] font-black uppercase tracking-[0.4em] text-[#03DAC6]">Identificando...</p>
             </div>
