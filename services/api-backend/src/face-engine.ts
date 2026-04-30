@@ -3,48 +3,58 @@ import * as faceapi from '@vladmandic/face-api';
 import jpeg from 'jpeg-js';
 
 let isLoaded = false;
+let isLoading = false;
 
 async function loadModels() {
-  if (isLoaded) return;
-  await tf.setBackend('cpu');
-  await tf.ready();
-  // Usamos modelos estáveis hospedados via CDN ou local
-  const MODEL_URL = 'https://vladmandic.github.io/face-api/model/';
-  await Promise.all([
-    faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
-    faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-  ]);
-  isLoaded = true;
-  console.log("🚀 Server-Side AI Engine Ready (High Precision Mode)");
+  if (isLoaded || isLoading) return;
+  isLoading = true;
+  try {
+    console.log("⏳ Iniciando carregamento do Motor de IA...");
+    await tf.setBackend('cpu');
+    await tf.ready();
+    
+    // Modelos via CDN estável
+    const MODEL_URL = 'https://vladmandic.github.io/face-api/model/';
+    
+    await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+    
+    isLoaded = true;
+    isLoading = false;
+    console.log("🚀 Motor de IA Carregado com Sucesso!");
+  } catch (err) {
+    isLoading = false;
+    console.error("❌ Falha crítica ao carregar modelos de IA:", err);
+  }
 }
+
+// Tenta carregar em background ao iniciar o arquivo
+loadModels();
 
 export async function getDescriptorFromImage(base64: string) {
   try {
-    await loadModels();
+    if (!isLoaded) {
+      await loadModels();
+      if (!isLoaded) throw new Error("IA ainda está carregando ou falhou.");
+    }
     
-    // Converte Base64 para Buffer
     const buffer = Buffer.from(base64.split(',')[1], 'base64');
-    
-    // Decodifica JPEG (Pure JS, sem canvas!)
     const rawData = jpeg.decode(buffer);
     
-    // Converte para Tensor
-    const tensor = tf.tidy(() => {
+    const descriptor = await tf.tidy(async () => {
       const imgTensor = tf.tensor3d(rawData.data, [rawData.height, rawData.width, 4], 'int32');
-      return imgTensor.slice([0, 0, 0], [-1, -1, 3]); // Remove canal Alpha (RGBA -> RGB)
+      const rgbTensor = imgTensor.slice([0, 0, 0], [-1, -1, 3]); 
+      
+      const detection = await faceapi
+        .detectSingleFace(rgbTensor as any)
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+
+      return detection ? Array.from(detection.descriptor) : null;
     });
 
-    // Detecta e Extrai Descriptor (Alta Precisão)
-    const detection = await faceapi
-      .detectSingleFace(tensor as any)
-      .withFaceLandmarks()
-      .withFaceDescriptor();
-
-    tf.dispose(tensor); // Limpa memória
-
-    if (!detection) return null;
-    return Array.from(detection.descriptor);
+    return descriptor;
   } catch (err) {
     console.error("❌ Erro no Processamento Facial:", err);
     return null;

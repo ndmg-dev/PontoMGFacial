@@ -214,21 +214,6 @@ async function getHolidaysForYear(companyId: string, year: number) {
   return [...new Set([...national, ...dbHolidays.map(h => h.date)])];
 }
 
-function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const R = 6371e3; // Raio da Terra em metros
-  const φ1 = (lat1 * Math.PI) / 180;
-  const φ2 = (lat2 * Math.PI) / 180;
-  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
-  const Δλ = ((lon2 - lon1) * Math.PI) / 180;
-
-  const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-          Math.cos(φ1) * Math.cos(φ2) *
-          Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return R * c; // metros
-}
-
 async function getDeadlineDate(companyId: string, month: number, year: number) {
   if (typeof companyId !== 'string') {
     console.error(`❌ getDeadlineDate received invalid companyId: ${companyId} (${typeof companyId})`);
@@ -291,23 +276,21 @@ async function getDeadlineDate(companyId: string, month: number, year: number) {
 
 const app = express();
 
-// 3. Configuração de CORS
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-id']
-}));
+// 2. Middlewares de Segurança e Configuração
+app.use(cors()); // LIBERAÇÃO TOTAL DE CORS (PRIMEIRA PRIORIDADE)
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Fallback manual para CORS (Garante que nunca falhe)
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-tenant-id');
-  if (req.method === 'OPTIONS') return res.sendStatus(200);
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-tenant-id');
+  
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200);
+  }
   next();
 });
-
-app.use(express.json({ limit: '50mb' }));
 
 console.log('🐘 Conectando ao Supabase via Prisma...');
 
@@ -1747,6 +1730,12 @@ app.post('/api/settings/capture-ip', authMiddleware, async (req: any, res) => {
 // ==========================================
 // INICIALIZAÇÃO DO SERVIDOR
 // ==========================================
+
+// 9. Error Handler Global
+app.use((err: any, req: any, res: any, next: any) => {
+  console.error("🔥 Erro não tratado:", err);
+  res.status(500).json({ error: "Erro interno do servidor", details: err.message });
+});
 
 const PORT = process.env.PORT || 3333;
 app.listen(PORT, '0.0.0.0', () => {
