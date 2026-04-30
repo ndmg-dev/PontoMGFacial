@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Camera, RefreshCw, CheckCircle2, XCircle, ScanLine, Shield, ArrowRight, Clock } from 'lucide-react';
+import { RefreshCw, CheckCircle2, XCircle, ScanLine, Shield, ArrowRight, Clock } from 'lucide-react';
 import { FaceDetection } from '@mediapipe/face_detection';
 import * as cam from '@mediapipe/camera_utils';
 
