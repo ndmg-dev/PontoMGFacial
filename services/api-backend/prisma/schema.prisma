@@ -8,117 +8,106 @@ datasource db {
 }
 
 model Company {
-  id        String   @id @default(uuid())
-  name      String
-  slug      String   @unique
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
-
-  employees       Employee[]
-  justifications  Justification[]
-  holidays        Holiday[]
-  settings        Setting[]
-  timeLogs        TimeLog[]
-  auditLogs       AuditLog[]
+  id             String          @id @default(uuid())
+  name           String
+  slug           String          @unique
+  active         Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  auditLogs      AuditLog[]
+  employees      Employee[]
+  holidays       Holiday[]
+  justifications Justification[]
+  settings       Setting[]
+  timeLogs       TimeLog[]
 }
 
 model Employee {
-  id             String    @id @default(uuid())
-  companyId      String
-  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
+  id             String           @id @default(uuid())
   name           String
-  email          String    @unique
-  phone          String?
+  email          String           @unique
   position       String?
-  role           String    @default("COLABORADOR")
-  workload       Float     @default(8.0)
-  startTime      String    @default("08:00")
-  lunchDuration  Int       @default(60)
+  role           String           @default("COLABORADOR")
   faceDescriptor String?
-  isExternal     Boolean   @default(false)
-  createdAt      DateTime  @default(now())
-  
-  timeLogs       TimeLog[]
+  createdAt      DateTime         @default(now())
+  lunchDuration  Int              @default(60)
+  startTime      String           @default("08:00")
+  workload       Float            @default(8.0)
+  companyId      String
+  phone          String?
+  isExternal     Boolean          @default(false)
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   justifications Justification[]
+  timeLogs       TimeLog[]
   schedules      WeeklySchedule[]
 }
 
 model WeeklySchedule {
-  id             String   @id @default(uuid())
-  employeeId     String
-  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  
-  dayOfWeek      Int      // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado
-  workload       Float    @default(8.0)
-  startTime      String   @default("08:00")
-  lunchDuration  Int      @default(60)
+  id            String   @id @default(uuid())
+  employeeId    String
+  dayOfWeek     Int
+  workload      Float    @default(8.0)
+  startTime     String   @default("08:00")
+  lunchDuration Int      @default(60)
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@unique([employeeId, dayOfWeek])
 }
 
 model Justification {
-  id          String   @id @default(uuid())
-  companyId   String
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
-  employeeId  String
-  date        String   // YYYY-MM-DD
-  reason      String
-  type        String   @default("ABONO") // ABONO, FERIAS, FOLGA
-  approvedBy  String?
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  id         String   @id @default(uuid())
+  employeeId String
+  date       String
+  reason     String
+  approvedBy String?
+  createdAt  DateTime @default(now())
+  active     Boolean  @default(true)
+  type       String   @default("ABONO")
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 }
 
 model Holiday {
-  id        String   @id @default(uuid())
-  companyId String
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
+  id        String  @id @default(uuid())
   name      String
-  date      String   // YYYY-MM-DD
+  date      String
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 }
 
 model Setting {
-  id        String   @id @default(uuid())
-  companyId String
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
+  id        String  @id @default(uuid())
   key       String
   value     String
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, key])
 }
 
 model TimeLog {
   id           String   @id @default(uuid())
-  companyId    String
-  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
   employeeId   String
   employeeName String
   recordType   String
-  reason       String?
   timestamp    DateTime @default(now())
-  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-
-  // Novas colunas para auditoria "Sem Erros"
+  reason       String?
+  companyId    String
   ip           String?
   latitude     Float?
   longitude    Float?
-  status       String   @default("VERIFICADO") // "VERIFICADO", "FORA_DO_LOCAL", "REDE_DESCONHECIDA"
+  status       String   @default("VERIFICADO")
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 }
 
 model AuditLog {
   id        String   @id @default(uuid())
+  action    String
+  entity    String
+  actor     String
+  details   String?
+  createdAt DateTime @default(now())
   companyId String
   company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
-  action    String   // EX: "CRIOU_FUNCIONARIO", "JUSTIFICOU_DIA"
-  entity    String   // EX: "Employee", "Justification"
-  actor     String   // EX: "Gestor Eduardo"
-  details   String?  // JSON stringified details
-  createdAt DateTime @default(now())
 }

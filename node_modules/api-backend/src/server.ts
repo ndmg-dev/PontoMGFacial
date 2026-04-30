@@ -290,54 +290,31 @@ async function getDeadlineDate(companyId: string, month: number, year: number) {
 
 
 // ==========================================
-// CONFIGURAÇÕES GLOBAIS
+// CONFIGURAÇÕES GLOBAIS E MIDDLEWARES
 // ==========================================
-
-// 2. Middlewares de Segurança e Configuração
-app.use(cors()); // LIBERAÇÃO TOTAL DE CORS (PRIMEIRA PRIORIDADE)
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-tenant-id');
-  
-  if (req.method === 'OPTIONS') {
-    return res.sendStatus(200);
-  }
-  next();
-});
-
-console.log('🐘 Conectando ao Supabase via Prisma...');
 
 // Middleware para LOGAR TODAS AS REQUISIÇÕES (ajuda a debugar)
 app.use((req, res, next) => {
-  console.log(`📡 [${req.method}] ${req.url}`);
+  console.log(`📡 [${req.method}] ${req.url} - Tenant: ${req.headers['x-tenant-id'] || 'N/A'}`);
   next();
 });
 
-// ==========================================
-// MIDDLEWARE DE AUTENTICAÇÃO E GOOGLE OAUTH
-// ==========================================
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || 'SEU_CLIENT_ID_AQUI');
 const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-muda-me';
-const ALLOWED_DOMAIN = process.env.ALLOWED_DOMAIN || 'suaempresa.com.br';
 
-export const tenantMiddleware = (req: any, res: any, next: any) => {
-  const tenantId = req.headers['x-tenant-id'];
-  
-  // Se estiver no token JWT, o authMiddleware vai sobrescrever ou complementar
-  if (tenantId) {
-    req.companyId = tenantId;
-  }
-  next();
-};
-
+// RESOLUÇÃO DE EMPRESA (TENANT)
 export const authMiddleware = async (req: any, res: any, next: any) => {
   const authHeader = req.headers.authorization;
+  const tenantHeader = req.headers['x-tenant-id'];
+
+  // Prioridade 1: Header direto (Kiosk)
+  if (tenantHeader) {
+    req.companyId = String(tenantHeader);
+  }
+
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Token não fornecido ou inválido' });
+    if (req.companyId) return next(); // Permite se já tem tenant via header
+    return res.status(401).json({ error: 'Token não fornecido' });
   }
 
   const token = authHeader.split(' ')[1];
@@ -345,33 +322,20 @@ export const authMiddleware = async (req: any, res: any, next: any) => {
     const decoded: any = jwt.verify(token, JWT_SECRET);
     req.user = decoded;
     
-    console.log(`🔐 Auth: User ${decoded.email}, Token Company: ${decoded.companyId}`);
-
-    // Se o token tem companyId, ele é soberano
+    // Prioridade 2: Token (Admin)
     if (decoded.companyId) {
-      req.companyId = decoded.companyId;
+      req.companyId = String(decoded.companyId);
     } else if (decoded.email) {
-      // Fallback para tokens antigos: busca a empresa pelo e-mail do gestor
       const emp = await prisma.employee.findUnique({ where: { email: decoded.email } });
-      if (emp) {
-        req.companyId = emp.companyId;
-        console.log(`🔄 Fallback: Found company ${emp.companyId} for user ${decoded.email}`);
-      }
+      if (emp) req.companyId = emp.companyId;
     }
 
-    if (!req.companyId) {
-       console.warn(`⚠️ Warning: No companyId found for user ${decoded.email}`);
-    }
-
+    console.log(`🔐 Identificado: User ${decoded.email}, Empresa: ${req.companyId}`);
     next();
-
   } catch (err) {
-    return res.status(401).json({ error: 'Token expirado ou inválido' });
+    return res.status(401).json({ error: 'Sessão inválida' });
   }
 };
-
-
-app.use(tenantMiddleware);
 
 
 app.post('/api/auth/google', async (req, res) => {
