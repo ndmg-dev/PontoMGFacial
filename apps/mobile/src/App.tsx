@@ -35,17 +35,17 @@ export default function App() {
     }
   }, []);
 
-  // 1. CARREGAR MODELOS FACE-API (V8.2 - SSD MOBILENET ATIVADO)
+  // 1. CARREGAR MODELOS FACE-API (V8.3 - TINY COM ALTA SENSIBILIDADE)
   useEffect(() => {
     const loadModels = async () => {
       try {
         const MODEL_URL = '/models';
         await Promise.all([
-          faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL), // MOTOR DE ALTA PRECISÃO
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL), // USANDO TINY (COMPATÍVEL)
           faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
         ]);
-        console.log("✅ Modelos de Alta Precisão Carregados");
+        console.log("✅ Modelos Carregados com Sucesso");
         setStatus('IDLE');
         setMessage('Aproxime o rosto');
       } catch (err) {
@@ -65,7 +65,6 @@ export default function App() {
 
     const startCamera = async () => {
       await new Promise(r => setTimeout(r, 400));
-
       if (!videoRef.current) return;
 
       faceDetection = new FaceDetection({
@@ -99,7 +98,6 @@ export default function App() {
     return () => {
       camera?.stop();
       faceDetection?.close();
-      console.log("🛑 Hardware Liberado para Reconhecimento");
     };
   }, [isConfiguring, status === 'IDLE']);
 
@@ -111,27 +109,29 @@ export default function App() {
       const ctx = canvasRef.current.getContext('2d');
       canvasRef.current.width = videoRef.current.videoWidth;
       canvasRef.current.height = videoRef.current.videoHeight;
-      // Captura o frame com o brilho original
       ctx?.drawImage(videoRef.current, 0, 0);
     }
 
     setStatus('RECOGNIZING');
   };
 
-  // 3. PROCESSAMENTO DE ALTA PRECISÃO
+  // 3. PROCESSAMENTO DE ALTA SENSIBILIDADE (V8.3)
   useEffect(() => {
     if (status !== 'RECOGNIZING') return;
 
     const runRecognition = async () => {
       setMessage('Identificando...');
       try {
-        await new Promise(r => setTimeout(r, 800)); // Tempo extra para liberar GPU
+        await new Promise(r => setTimeout(r, 800)); // Tempo para hardware respirar
 
         if (!canvasRef.current) throw new Error("Erro de captura.");
 
-        // USA SSD MOBILENET (MUITO MAIS PRECISO QUE TINY)
+        // CONFIGURAÇÃO DE ALTA PRECISÃO NO MOTOR TINY
         const detection = await faceapi
-          .detectSingleFace(canvasRef.current, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.4 }))
+          .detectSingleFace(canvasRef.current, new faceapi.TinyFaceDetectorOptions({
+            inputSize: 512, // Tamanho maior = mais detalhe (Max 512)
+            scoreThreshold: 0.1 // Menor threshold = muito mais sensível
+          }))
           .withFaceLandmarks()
           .withFaceDescriptor();
 
@@ -174,7 +174,7 @@ export default function App() {
       } catch (err: any) {
         setStatus('ERROR');
         setMessage(err.message);
-        setTimeout(resetApp, 2500);
+        setTimeout(resetApp, 3000);
       }
     };
 
@@ -192,8 +192,8 @@ export default function App() {
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-[2.5rem] p-8 shadow-2xl text-center">
           <Shield className="w-16 h-16 text-[#03DAC6] mx-auto mb-6" />
-          <h1 className="text-2xl font-black text-white mb-2 uppercase italic tracking-tighter">Vínculo de Empresa</h1>
-          <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-8">Bio-Sync V8.2</p>
+          <h1 className="text-2xl font-black text-white mb-2 uppercase italic tracking-tighter leading-none">Vínculo de Empresa</h1>
+          <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-8">Bio-Sync V8.3</p>
           <input 
             type="text" 
             placeholder="ID da Empresa"
@@ -206,7 +206,7 @@ export default function App() {
               localStorage.setItem('ponto_mg_company_id', companyId);
               setIsConfiguring(false);
             }}
-            className="w-full bg-[#03DAC6] text-slate-950 font-black py-4 rounded-2xl shadow-lg active:scale-95"
+            className="w-full bg-[#03DAC6] text-slate-950 font-black py-4 rounded-2xl shadow-lg"
           >
             VINCULAR AGORA
           </button>
@@ -219,7 +219,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col font-sans overflow-hidden">
-      {/* HEADER */}
+      {/* HEADER PREMIUM */}
       <div className="p-6 flex items-center justify-between">
         <div className="flex flex-col">
           <h1 className="text-2xl font-black text-white tracking-tighter leading-none italic">
@@ -229,7 +229,7 @@ export default function App() {
         </div>
         <div className="bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-800 flex items-center gap-2">
            <div className="w-1.5 h-1.5 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_8px_#03DAC6]" />
-           <span className="text-[9px] font-black text-white tracking-widest uppercase">Bio-Sync V8.2</span>
+           <span className="text-[9px] font-black text-white tracking-widest uppercase">Bio-Sync V8.3</span>
         </div>
       </div>
 
@@ -279,10 +279,10 @@ export default function App() {
           {/* ERRO */}
           {status === 'ERROR' && (
             <div className="absolute inset-0 bg-rose-600 flex flex-col items-center justify-center p-10 text-white animate-in fade-in duration-300 z-50 text-center">
-              <XCircle size={100} className="mb-6" />
+              <XCircle size={100} className="mb-6 animate-pulse" />
               <h2 className="text-3xl font-black mb-2 uppercase tracking-tighter italic">FALHA</h2>
-              <p className="text-sm font-bold opacity-90 uppercase">{message}</p>
-              <p className="mt-8 text-[8px] opacity-60 uppercase tracking-widest">Tente novamente...</p>
+              <p className="text-sm font-bold opacity-90 uppercase leading-relaxed">{message}</p>
+              <p className="mt-8 text-[8px] opacity-50 uppercase tracking-widest">Aguarde 3 segundos...</p>
             </div>
           )}
 
