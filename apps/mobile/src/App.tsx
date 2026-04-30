@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Camera, RefreshCw, CheckCircle2, XCircle, ScanLine, Shield, UserCheck } from 'lucide-react';
+import { Camera, RefreshCw, CheckCircle2, XCircle, ScanLine, Shield, ArrowRight } from 'lucide-react';
 import { FaceDetection } from '@mediapipe/face_detection';
 import * as cam from '@mediapipe/camera_utils';
 import * as faceapi from 'face-api.js';
@@ -64,7 +64,6 @@ export default function App() {
     });
 
     faceDetection.onResults((results) => {
-      // SÓ DETECTA SE NÃO ESTIVER TRAVADO (isLocked) E ESTIVER EM MODO IDLE
       if (results.detections.length > 0 && !isLocked.current && status === 'IDLE') {
         handleFaceDetected();
       }
@@ -94,7 +93,7 @@ export default function App() {
   const handleFaceDetected = async () => {
     if (isLocked.current || !videoRef.current) return;
     
-    isLocked.current = true; // TRAVA IMEDIATAMENTE PARA EVITAR LOOP
+    isLocked.current = true; // TRAVA IMEDIATAMENTE
     setStatus('RECOGNIZING');
     setMessage('Identificando...');
 
@@ -105,10 +104,9 @@ export default function App() {
         .withFaceDescriptor();
 
       if (!detection) {
-        // Se falhou na leitura detalhada, libera para tentar de novo
         isLocked.current = false;
         setStatus('IDLE');
-        setMessage('Rosto não lido. Aproxime mais.');
+        setMessage('Aproxime o rosto');
         return;
       }
 
@@ -141,15 +139,13 @@ export default function App() {
         setEmployeeName(data.message.replace('Reconhecido: ', ''));
         setPunchType(data.type);
         setStatus('SUCCESS');
-        setMessage('Ponto Registrado!');
-        // NÃO TEM MAIS SETTIMEOUT AQUI. FICA TRAVADO NA TELA DE SUCESSO.
+        setMessage('Sucesso!');
       } else {
         throw new Error(data.error || 'Não reconhecido');
       }
     } catch (err: any) {
       setStatus('ERROR');
       setMessage(err.message);
-      // FICA TRAVADO NA TELA DE ERRO.
     }
   };
 
@@ -191,36 +187,42 @@ export default function App() {
       <div className="relative w-full max-w-sm aspect-[3/4] rounded-[3rem] overflow-hidden border-[6px] border-slate-900 shadow-2xl bg-black">
         <video ref={videoRef} className="w-full h-full object-cover scale-x-[-1]" playsInline muted />
         
-        {/* HUD - Versão V6.0 */}
+        {/* HUD */}
         <div className="absolute top-8 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
            <div className="w-1.5 h-1.5 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_8px_#03DAC6]" />
-           <span className="text-[10px] font-black text-white tracking-widest uppercase">Bio-Sync V6.0</span>
+           <span className="text-[10px] font-black text-white tracking-widest uppercase">Bio-Sync V6.2</span>
         </div>
 
+        {/* TELA DE SUCESSO - COM BOTÃO SEMPRE VISÍVEL */}
         {status === 'SUCCESS' && (
-          <div className="absolute inset-0 bg-emerald-500/90 backdrop-blur-md flex flex-col items-center justify-center text-white p-8 text-center animate-in fade-in zoom-in">
-            <CheckCircle2 size={80} className="mb-4" />
-            <h2 className="text-3xl font-black mb-2 uppercase tracking-tighter leading-tight">{employeeName}</h2>
-            <div className="bg-white/20 px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-8">{punchType} REGISTRADA</div>
+          <div className="absolute inset-0 bg-emerald-600 flex flex-col items-center justify-between p-10 text-white animate-in fade-in zoom-in duration-300 z-50">
+            <div className="flex flex-col items-center justify-center flex-1">
+              <CheckCircle2 size={100} className="mb-6 animate-bounce" />
+              <h2 className="text-4xl font-black mb-2 uppercase tracking-tighter leading-tight text-center">{employeeName}</h2>
+              <div className="bg-black/20 px-6 py-2 rounded-full text-xs font-black uppercase tracking-widest">{punchType} REGISTRADA</div>
+            </div>
             
             <button 
               onClick={resetApp}
-              className="w-full bg-white text-emerald-600 font-black py-4 rounded-2xl shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-transform"
+              className="w-full bg-white text-emerald-700 font-black py-5 rounded-3xl shadow-2xl flex items-center justify-center gap-3 active:scale-95 transition-all text-lg uppercase tracking-widest"
             >
-              <UserCheck size={20} /> PRÓXIMO FUNCIONÁRIO
+              PRÓXIMO <ArrowRight size={24} />
             </button>
           </div>
         )}
 
+        {/* TELA DE ERRO */}
         {status === 'ERROR' && (
-          <div className="absolute inset-0 bg-rose-500/90 backdrop-blur-md flex flex-col items-center justify-center text-white p-8 text-center">
-            <XCircle size={80} className="mb-4" />
-            <h2 className="text-2xl font-black mb-2 uppercase tracking-tighter">FALHA</h2>
-            <p className="text-sm font-bold opacity-80 uppercase mb-8">{message}</p>
+          <div className="absolute inset-0 bg-rose-600 flex flex-col items-center justify-between p-10 text-white animate-in fade-in duration-300 z-50">
+            <div className="flex flex-col items-center justify-center flex-1">
+              <XCircle size={100} className="mb-6" />
+              <h2 className="text-3xl font-black mb-2 uppercase tracking-tighter">FALHA</h2>
+              <p className="text-base font-bold opacity-90 uppercase text-center">{message}</p>
+            </div>
             
             <button 
               onClick={resetApp}
-              className="w-full bg-white text-rose-600 font-black py-4 rounded-2xl shadow-xl active:scale-95 transition-transform"
+              className="w-full bg-white text-rose-700 font-black py-5 rounded-3xl shadow-2xl flex items-center justify-center gap-3 active:scale-95 transition-all text-lg uppercase tracking-widest"
             >
               TENTAR NOVAMENTE
             </button>
@@ -228,7 +230,7 @@ export default function App() {
         )}
 
         {status === 'RECOGNIZING' && (
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-md flex flex-col items-center justify-center text-white">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-md flex flex-col items-center justify-center text-white z-40">
             <RefreshCw size={60} className="animate-spin text-[#03DAC6]" />
             <p className="mt-4 text-[10px] font-black uppercase tracking-[0.4em] text-[#03DAC6]">Identificando...</p>
           </div>
