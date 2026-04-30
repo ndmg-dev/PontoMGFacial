@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { PrismaClient } from '@prisma/client';
-import dotenv from 'dotenv';
+import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import axios from 'axios';
@@ -10,21 +10,11 @@ import { getDescriptorFromImage, calculateDistance as calculateFaceDistance } fr
 import nodemailer from 'nodemailer';
 import cron from 'node-cron';
 
-dotenv.config();
+// 1. Configuração de Fuso Horário
+process.env.TZ = "America/Sao_Paulo";
+
+// 2. Inicialização do Prisma (Supabase / PostgreSQL)
 const prisma = new PrismaClient();
-const app = express();
-
-app.use(cors()); // LIBERAÇÃO TOTAL DE CORS
-app.use(express.json({ limit: '20mb' }));
-app.use(express.urlencoded({ extended: true, limit: '20mb' }));
-
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-tenant-id');
-  if (req.method === 'OPTIONS') return res.sendStatus(200);
-  next();
-});
 
 // 1. Configuração de Fuso Horário
 process.env.TZ = "America/Sao_Paulo";
