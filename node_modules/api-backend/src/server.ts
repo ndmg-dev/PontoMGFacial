@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import cron from 'node-cron';
 import axios from 'axios';
+import { getEmbeddingFromImage, compareEmbeddings } from './face-logic.js';
 
 
 // 1. Configuração de Fuso Horário
@@ -739,19 +740,20 @@ app.delete('/api/employees/:id', authMiddleware, async (req: any, res) => {
 
 app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { faceDescriptor } = req.body;
-  
-  if (!faceDescriptor) return res.status(400).json({ error: "Dados faciais não recebidos." });
+  const { image_base64 } = req.body;
+  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
 
   try {
+    const embedding = await getEmbeddingFromImage(image_base64);
+    if (!embedding) return res.status(400).json({ error: "Rosto não detectado." });
+
     const employee = await prisma.employee.update({
       where: { id: req.params.id, companyId },
-      data: { faceDescriptor: JSON.stringify(faceDescriptor) }
+      data: { faceDescriptor: JSON.stringify(embedding) }
     });
 
     res.json({ success: true, message: "Biometria atualizada." });
     await createAuditLog(companyId, 'CADASTROU_FACE', 'Employee', req.user?.name || 'Gestor', { employeeId: employee.id, employeeName: employee.name });
-
   } catch (err: any) {
     res.status(500).json({ error: "Erro ao salvar biometria.", details: err.message });
   }
@@ -820,30 +822,31 @@ app.post('/api/checkin', async (req: any, res) => {
   const companyId = req.companyId;
   if (!companyId) return res.status(400).json({ error: "Configuração de empresa necessária no Kiosk." });
 
-  const { faceDescriptor, timestamp, latitude, longitude } = req.body;
-  if (!faceDescriptor) return res.status(400).json({ error: "Rosto não detectado." });
+  const { image_base64, timestamp, latitude, longitude } = req.body;
+  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
 
   try {
-    // 2. BUSCA TODOS OS EMBEDDINGS DA EMPRESA NO BANCO (INCLUINDO DADOS DE CONTATO)
+    // 1. EXTRAI EMBEDDING NO SERVIDOR
+    const probeEmbedding = await getEmbeddingFromImage(image_base64);
+    if (!probeEmbedding) return res.status(400).json({ error: "Rosto não detectado na imagem." });
+
+    // 2. BUSCA TODOS
     const dbEmployees = await prisma.employee.findMany({
       where: { companyId, faceDescriptor: { not: null } },
       select: { id: true, name: true, faceDescriptor: true, isExternal: true, phone: true, email: true }
     });
 
-    if (dbEmployees.length === 0) {
-      return res.status(404).json({ error: "Nenhum rosto cadastrado nesta empresa." });
-    }
+    if (dbEmployees.length === 0) return res.status(404).json({ error: "Nenhum rosto cadastrado." });
 
-    // 3. COMPARAÇÃO 1:N (MATEMÁTICA PURA NO SERVIDOR - LEVE E RÁPIDO)
+    // 3. COMPARAÇÃO
     let bestMatch: any = null;
     let minDistance = 2.0;
-    const THRESHOLD = 0.60;
+    const THRESHOLD = 0.55;
 
     for (const emp of dbEmployees) {
       try {
         const savedEmbedding = JSON.parse(emp.faceDescriptor!);
-        const distance = Math.sqrt(faceDescriptor.reduce((acc: number, val: number, i: number) => acc + Math.pow(val - savedEmbedding[i], 2), 0));
-        
+        const distance = compareEmbeddings(probeEmbedding, savedEmbedding);
         if (distance < minDistance) {
           minDistance = distance;
           bestMatch = emp;
@@ -852,10 +855,7 @@ app.post('/api/checkin', async (req: any, res) => {
     }
 
     if (!bestMatch || minDistance > THRESHOLD) {
-      return res.status(404).json({ 
-        error: "Rosto não reconhecido", 
-        details: `Menor distância: ${minDistance.toFixed(4)}` 
-      });
+      return res.status(404).json({ error: "Rosto não reconhecido" });
     }
 
     // 4. RESTANTE DA LÓGICA DE SEGURANÇA E REGISTRO...
@@ -934,7 +934,11 @@ app.post('/api/checkin', async (req: any, res) => {
       }
     });
 
-    res.json({ message: `Reconhecido: ${bestMatch.name}`, type: nextType });
+    res.json({ 
+      message: `Reconhecido: ${bestMatch.name}`, 
+      type: nextType,
+      logsToday: [...logsToday, log].map(l => ({ type: l.recordType, time: l.timestamp }))
+    });
     sendPunchVoucher(companyId, bestMatch, log);
 
   } catch (e: any) {
