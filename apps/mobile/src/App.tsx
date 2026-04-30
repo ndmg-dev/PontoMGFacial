@@ -35,7 +35,7 @@ export default function App() {
     }
   }, []);
 
-  // 1. CARREGAR MODELOS FACE-API (UMA VEZ)
+  // 1. CARREGAR MODELOS FACE-API
   useEffect(() => {
     const loadModels = async () => {
       try {
@@ -46,8 +46,11 @@ export default function App() {
           faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
         ]);
         console.log("✅ Modelos Carregados");
+        setStatus('IDLE'); // LIBERA O STATUS PARA O MODO IDLE
+        setMessage('Aproxime o rosto');
       } catch (err) {
-        console.error("Erro ao carregar modelos:", err);
+        setStatus('ERROR');
+        setMessage('Erro ao carregar IA');
       }
     };
     loadModels();
@@ -58,19 +61,29 @@ export default function App() {
     if (isConfiguring || status !== 'IDLE') return;
 
     let camera: cam.Camera | null = null;
-    const faceDetection = new FaceDetection({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
-    });
+    let faceDetection: FaceDetection | null = null;
 
-    faceDetection.setOptions({ model: 'short', minDetectionConfidence: 0.7 });
+    const startCamera = async () => {
+      // Pequeno delay para garantir que o elemento <video> foi renderizado no DOM
+      await new Promise(r => setTimeout(r, 300));
 
-    faceDetection.onResults((results) => {
-      if (results.detections.length > 0 && !isLocked.current) {
-        handleFaceDetected();
+      if (!videoRef.current) {
+        console.warn("Vídeo não disponível ainda...");
+        return;
       }
-    });
 
-    if (videoRef.current) {
+      faceDetection = new FaceDetection({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`
+      });
+
+      faceDetection.setOptions({ model: 'short', minDetectionConfidence: 0.7 });
+
+      faceDetection.onResults((results) => {
+        if (results.detections.length > 0 && !isLocked.current) {
+          handleFaceDetected();
+        }
+      });
+
       camera = new cam.Camera(videoRef.current, {
         onFrame: async () => {
           try {
@@ -83,13 +96,14 @@ export default function App() {
         height: 480
       });
       camera.start();
-      setMessage('Aproxime o rosto');
-    }
+    };
+
+    startCamera();
 
     return () => {
       camera?.stop();
-      faceDetection.close();
-      console.log("🛑 Câmera e MediaPipe desligados para processamento");
+      faceDetection?.close();
+      console.log("🛑 Limpeza de Hardware Efetuada");
     };
   }, [isConfiguring, status === 'IDLE']);
 
@@ -97,7 +111,6 @@ export default function App() {
     if (isLocked.current || !videoRef.current) return;
     isLocked.current = true;
 
-    // 1. CAPTURA O FRAME ATUAL EM UM CANVAS OCULTO ANTES DE DESLIGAR A CÂMERA
     if (canvasRef.current && videoRef.current) {
       const ctx = canvasRef.current.getContext('2d');
       canvasRef.current.width = videoRef.current.videoWidth;
@@ -105,32 +118,29 @@ export default function App() {
       ctx?.drawImage(videoRef.current, 0, 0);
     }
 
-    // 2. MUDA O STATUS PARA "RECOGNIZING" (ISSO VAI DESLIGAR A CÂMERA AUTOMATICAMENTE VIA EFFECT CLEANUP)
     setStatus('RECOGNIZING');
   };
 
-  // 3. PROCESSAMENTO DE RECONHECIMENTO (APÓS A CÂMERA SER DESLIGADA)
+  // 3. PROCESSAMENTO (QUANDO CÂMERA JÁ ESTÁ DESLIGADA)
   useEffect(() => {
     if (status !== 'RECOGNIZING') return;
 
     const runRecognition = async () => {
       setMessage('Identificando...');
       try {
-        await new Promise(r => setTimeout(r, 500)); // Espera a câmera desligar e o GPU respirar
+        await new Promise(r => setTimeout(r, 600)); // Tempo para o hardware liberar
 
         if (!canvasRef.current) throw new Error("Erro ao capturar imagem.");
 
-        // FAZ A LEITURA DO CANVAS (A CÂMERA JÁ ESTÁ DESLIGADA AQUI)
         const detection = await faceapi
           .detectSingleFace(canvasRef.current, new faceapi.TinyFaceDetectorOptions())
           .withFaceLandmarks()
           .withFaceDescriptor();
 
         if (!detection) {
-          throw new Error('Rosto não lido. Tente novamente.');
+          throw new Error('Rosto não lido. Aproxime mais.');
         }
 
-        // Geolocalização
         let coords = { lat: 0, lng: 0 };
         try {
           const pos: any = await new Promise((res, rej) => 
@@ -184,7 +194,8 @@ export default function App() {
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-[2.5rem] p-8 shadow-2xl text-center">
           <Shield className="w-16 h-16 text-[#03DAC6] mx-auto mb-6" />
-          <h1 className="text-2xl font-black text-white mb-2 uppercase italic tracking-tighter">Vínculo de Empresa</h1>
+          <h1 className="text-2xl font-black text-white mb-2 uppercase italic tracking-tighter leading-none">Vínculo de Empresa</h1>
+          <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-8">Bio-Sync V8.1</p>
           <input 
             type="text" 
             placeholder="ID da Empresa"
@@ -220,14 +231,14 @@ export default function App() {
         </div>
         <div className="bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-800 flex items-center gap-2">
            <div className="w-1.5 h-1.5 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_8px_#03DAC6]" />
-           <span className="text-[9px] font-black text-white tracking-widest uppercase">Bio-Sync V8.0</span>
+           <span className="text-[9px] font-black text-white tracking-widest uppercase">Bio-Sync V8.1</span>
         </div>
       </div>
 
       <div className="flex-1 flex items-center justify-center px-4">
         <div className="relative w-full max-w-sm aspect-[3/4] rounded-[3.5rem] overflow-hidden border-[8px] border-slate-900 shadow-2xl bg-black">
           
-          {/* CÂMERA SÓ EXISTE NO MODO IDLE */}
+          {/* VÍDEO SÓ RODA SE STATUS === IDLE */}
           {status === 'IDLE' ? (
             <video ref={videoRef} className="w-full h-full object-cover scale-x-[-1]" playsInline muted />
           ) : (
@@ -274,7 +285,7 @@ export default function App() {
               <XCircle size={100} className="mb-6" />
               <h2 className="text-3xl font-black mb-2 uppercase tracking-tighter italic">FALHA</h2>
               <p className="text-sm font-bold opacity-90 uppercase">{message}</p>
-              <p className="mt-8 text-[8px] opacity-60 uppercase tracking-widest">Tentando novamente em instantes...</p>
+              <p className="mt-8 text-[8px] opacity-60 uppercase tracking-widest">Tentando novamente...</p>
             </div>
           )}
 
