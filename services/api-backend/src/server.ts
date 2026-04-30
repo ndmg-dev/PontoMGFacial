@@ -6,25 +6,35 @@ import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import axios from 'axios';
-import { getDescriptorFromImage, calculateDistance as calculateFaceDistance } from './face-engine.js';
 import nodemailer from 'nodemailer';
 import cron from 'node-cron';
 
-// 1. Configuração de Fuso Horário
+// 1. Configuração de Fuso Horário e Inicialização
 process.env.TZ = "America/Sao_Paulo";
-
-// 2. Inicialização do Prisma (Supabase / PostgreSQL)
 const prisma = new PrismaClient();
+const app = express();
 
-// 1. Configuração de Fuso Horário
-process.env.TZ = "America/Sao_Paulo";
+// 2. CORAÇÃO DO SISTEMA: LIBERAÇÃO DE CORS (NÃO MOVER DAQUI)
+app.use(cors());
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-tenant-id');
+  if (req.method === 'OPTIONS') return res.sendStatus(200);
+  next();
+});
 
+app.use(express.json({ limit: '20mb' }));
+app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
-// 2. Inicialização do Prisma (Supabase / PostgreSQL)
-
-// ==========================================
-// UTILITÁRIOS DE AUDITORIA E LOGS
-// ==========================================
+// 3. CARREGAMENTO DINÂMICO DA IA (EVITA CRASH NO BOOT)
+let faceEngine: any = null;
+import('./face-engine.js').then(m => {
+  faceEngine = m;
+  console.log("🧬 Motor de Biometria Carregado dinamicamente.");
+}).catch(err => {
+  console.error("⚠️ Falha ao carregar motor de biometria, mas o servidor continuará online:", err.message);
+});
 
 async function createAuditLog(companyId: string, action: string, entity: string, actor: string, details?: any) {
   try {
@@ -279,7 +289,9 @@ async function getDeadlineDate(companyId: string, month: number, year: number) {
 }
 
 
-const app = express();
+// ==========================================
+// CONFIGURAÇÕES GLOBAIS
+// ==========================================
 
 // 2. Middlewares de Segurança e Configuração
 app.use(cors()); // LIBERAÇÃO TOTAL DE CORS (PRIMEIRA PRIORIDADE)
@@ -732,7 +744,8 @@ app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
   if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
 
   try {
-    const descriptor = await getDescriptorFromImage(image_base64);
+    if (!faceEngine) return res.status(503).json({ error: "Motor de biometria ainda carregando." });
+    const descriptor = await faceEngine.getDescriptorFromImage(image_base64);
     if (!descriptor) return res.status(400).json({ error: "Rosto não detectado na imagem." });
 
     const employee = await prisma.employee.update({
@@ -814,9 +827,11 @@ app.post('/api/checkin', async (req: any, res) => {
   if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
 
   try {
-    // 1. EXTRAÇÃO DE EMBEDDING NO SERVIDOR (ALTA PRECISÃO)
-    const probeDescriptor = await getDescriptorFromImage(image_base64);
-    if (!probeDescriptor) return res.status(400).json({ error: "Rosto não reconhecido na foto." });
+    // 1. EXTRAÇÃO DE EMBEDDING NO SERVIDOR (USANDO MOTOR DINÂMICO)
+    if (!faceEngine) return res.status(503).json({ error: "Motor de biometria ainda carregando. Tente novamente em 10 segundos." });
+    
+    const probeDescriptor = await faceEngine.getDescriptorFromImage(image_base64);
+    if (!probeDescriptor) return res.status(400).json({ error: "Rosto não identificado na foto." });
 
     // 2. BUSCA TODOS OS EMBEDDINGS DA EMPRESA
     const dbEmployees = await prisma.employee.findMany({
@@ -834,7 +849,7 @@ app.post('/api/checkin', async (req: any, res) => {
     for (const emp of dbEmployees) {
       try {
         const savedEmbedding = JSON.parse(emp.faceDescriptor!);
-        const distance = calculateDistance(probeDescriptor, savedEmbedding);
+        const distance = faceEngine.calculateDistance(probeDescriptor, savedEmbedding);
         if (distance < minDistance) {
           minDistance = distance;
           bestMatch = emp;
