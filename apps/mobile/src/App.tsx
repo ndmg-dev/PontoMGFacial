@@ -97,7 +97,7 @@ export default function App() {
       canvasRef.current.width = videoRef.current.videoWidth;
       canvasRef.current.height = videoRef.current.videoHeight;
       ctx?.drawImage(videoRef.current, 0, 0);
-      const imageBase64 = canvasRef.current.toDataURL('image/jpeg', 0.7); // Foto leve
+      const imageBase64 = canvasRef.current.toDataURL('image/jpeg', 0.9); // Alta qualidade
 
       // 2. MUDA PARA RECOGNIZING E MANDA PARA O SERVIDOR
       setStatus('RECOGNIZING');

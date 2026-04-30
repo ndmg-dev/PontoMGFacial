@@ -9,28 +9,27 @@ async function loadModels() {
   if (isLoaded || isLoading) return;
   isLoading = true;
   try {
-    console.log("⏳ Carregando Motores de IA (Modo Ultra-Leve)...");
+    console.log("⏳ Carregando Motor de IA de Alta Precisão (SSD Mobilenet)...");
     await tf.setBackend('cpu');
     await tf.ready();
     
-    // Modelos via CDN
     const MODEL_URL = 'https://vladmandic.github.io/face-api/model/';
     
-    // USANDO TINY NO SERVIDOR TAMBÉM (PARA EVITAR TIMEOUT E CORS ERRORS)
-    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    // VOLTANDO PARA O SSD MOBILENET (MUITO MAIS PRECISO QUE O TINY)
+    await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
     await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
     await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
     
     isLoaded = true;
     isLoading = false;
-    console.log("🚀 Motores de IA Prontos no Servidor!");
+    console.log("🚀 Motor de IA SSD Carregado com Sucesso!");
   } catch (err) {
     isLoading = false;
-    console.error("❌ Erro ao carregar IA no servidor:", err);
+    console.error("❌ Erro ao carregar IA SSD:", err);
   }
 }
 
-// Carrega em background
+// Inicia em background
 loadModels();
 
 export async function getDescriptorFromImage(base64: string) {
@@ -40,25 +39,28 @@ export async function getDescriptorFromImage(base64: string) {
       if (!isLoaded) return null;
     }
     
+    // Remove cabeçalho base64 e decodifica JPEG
     const buffer = Buffer.from(base64.split(',')[1], 'base64');
-    const rawData = jpeg.decode(buffer);
+    const rawData = jpeg.decode(buffer, { useTArray: true }); // tArray para performance
     
-    // Processamento seguro com TinyFaceDetector (Rápido e Leve)
-    const descriptor = await tf.tidy(async () => {
+    // Processamento de Alta Precisão
+    const descriptor = await tf.tidy(() => {
+      // 1. Converte para Tensor 3D (RGBA -> RGB)
       const imgTensor = tf.tensor3d(rawData.data, [rawData.height, rawData.width, 4], 'int32');
       const rgbTensor = imgTensor.slice([0, 0, 0], [-1, -1, 3]); 
       
-      const detection = await faceapi
-        .detectSingleFace(rgbTensor as any, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.1 }))
+      // 2. Detecção com SSD (Motor Profissional)
+      return faceapi
+        .detectSingleFace(rgbTensor as any, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.3 })) // Mais sensível (0.3 vs 0.5)
         .withFaceLandmarks()
         .withFaceDescriptor();
-
-      return detection ? Array.from(detection.descriptor) : null;
     });
 
-    return descriptor;
+    if (!descriptor) return null;
+    return Array.from(descriptor.descriptor);
+
   } catch (err) {
-    console.error("❌ Erro no Processamento Facial:", err);
+    console.error("❌ Erro Crítico no Processamento Facial:", err);
     return null;
   }
 }
