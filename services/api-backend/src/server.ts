@@ -885,9 +885,9 @@ app.post('/api/checkin', authMiddleware, async (req: any, res) => {
     // 6. REGISTRO DO PONTO
     const punchTime = timestamp ? new Date(timestamp) : new Date();
     const startOfDay = new Date(punchTime);
-    startOfDay.setHours(0, 0, 0, 0);
+    startOfDay.setUTCHours(0, 0, 0, 0);
     const endOfDay = new Date(punchTime);
-    endOfDay.setHours(23, 59, 59, 999);
+    endOfDay.setUTCHours(23, 59, 59, 999);
 
     const logsToday = await prisma.timeLog.findMany({
       where: {
