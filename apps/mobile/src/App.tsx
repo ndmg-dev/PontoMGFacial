@@ -214,7 +214,9 @@ export default function App() {
               <div className="flex flex-col items-center justify-center flex-1">
                 <CheckCircle2 size={100} className="mb-6 animate-bounce text-white" />
                 <h2 className="text-4xl font-black mb-1 uppercase tracking-tighter leading-tight text-center italic">{employeeName}</h2>
-                <span className="bg-black/10 px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-8">{punchType} REGISTRADA</span>
+                <span className="bg-black/10 px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-2">{punchType} REGISTRADA</span>
+                <span className="text-[8px] font-bold opacity-30 uppercase tracking-tighter">BIO-ID: {companyId}</span>
+              </div>
                 
                 <div className="grid grid-cols-4 gap-3 w-full max-w-[280px]">
                    {types.map((t, idx) => {
