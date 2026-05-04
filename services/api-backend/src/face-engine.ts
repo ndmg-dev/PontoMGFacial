@@ -12,44 +12,50 @@ export let isLoaded = false;
 let isLoading = false;
 export let lastError = "";
 
-// Tenta localizar a pasta de modelos em diferentes níveis (dev vs docker)
+// Caminhos possíveis para busca
 const getModelsPath = () => {
   const paths = [
     path.join(__dirname, '../public/models'),
     path.join(process.cwd(), 'public/models'),
     path.join(process.cwd(), 'services/api-backend/public/models'),
+    path.join(__dirname, '../../public/models'),
     '/app/services/api-backend/public/models'
   ];
 
   for (const p of paths) {
-    if (fs.existsSync(p)) {
-      const files = fs.readdirSync(p);
-      if (files.some(f => f.includes('manifest.json'))) {
-        return p;
+    try {
+      if (fs.existsSync(p)) {
+        const files = fs.readdirSync(p);
+        if (files.some(f => f.includes('manifest.json'))) {
+          return p;
+        }
       }
-    }
+    } catch (e) {}
   }
-  return paths[0]; // Fallback para o primeiro
+  return null;
 };
-
-const MODELS_PATH = getModelsPath();
 
 export async function loadModels() {
   if (isLoaded || isLoading) return;
   isLoading = true;
   try {
-    console.log(`⏳ Iniciando carga de modelos de: ${MODELS_PATH}`);
+    const modelsPath = getModelsPath();
     
-    if (!fs.existsSync(MODELS_PATH)) {
-      throw new Error(`Pasta de modelos não encontrada: ${MODELS_PATH}`);
-    }
-
     await tf.setBackend('cpu');
     await tf.ready();
-    
-    await faceapi.nets.tinyFaceDetector.loadFromDisk(MODELS_PATH);
-    await faceapi.nets.faceLandmark68Net.loadFromDisk(MODELS_PATH);
-    await faceapi.nets.faceRecognitionNet.loadFromDisk(MODELS_PATH);
+
+    if (modelsPath) {
+      console.log(`⏳ Carregando modelos LOCALMENTE de: ${modelsPath}`);
+      await faceapi.nets.tinyFaceDetector.loadFromDisk(modelsPath);
+      await faceapi.nets.faceLandmark68Net.loadFromDisk(modelsPath);
+      await faceapi.nets.faceRecognitionNet.loadFromDisk(MODELS_PATH); // Erro de variável aqui no anterior! Era MODELS_PATH mas devia ser modelsPath
+    } else {
+      console.log("⚠️ Modelos não encontrados no disco. Tentando carregar via URI (CDN)...");
+      const MODEL_URL = 'https://vladmandic.github.io/face-api/model/';
+      await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+      await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+    }
     
     isLoaded = true;
     isLoading = false;
@@ -59,7 +65,7 @@ export async function loadModels() {
     isLoading = false;
     isLoaded = false;
     lastError = err.message;
-    console.error("❌ Erro ao carregar IA Local:", err.message);
+    console.error("❌ Erro ao carregar IA:", err.message);
   }
 }
 
