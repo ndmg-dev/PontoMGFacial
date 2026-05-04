@@ -24,6 +24,15 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use((req: any, res, next) => {
+  const tenantId = req.headers['x-tenant-id'];
+  if (tenantId) {
+    req.companyId = String(tenantId);
+  }
+  next();
+});
+
+
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
@@ -783,9 +792,14 @@ function getDistance(desc1: number[], desc2: number[]) {
 }
 
 
-app.post('/api/checkin', async (req: any, res) => {
-  const companyId = req.companyId;
-  if (!companyId) return res.status(400).json({ error: "Configuração de empresa necessária no Kiosk." });
+app.post('/api/checkin', authMiddleware, async (req: any, res) => {
+  const companyId = (req.companyId || req.headers['x-tenant-id'] || "").toString().trim();
+  if (!companyId || companyId === "null" || companyId === "undefined") {
+    return res.status(400).json({ 
+      error: "Configuração de empresa necessária.",
+      debug: `H:${!!req.headers['x-tenant-id']} R:${!!req.companyId} V:${companyId}`
+    });
+  }
 
   const { image_base64, timestamp, latitude, longitude } = req.body;
   if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });

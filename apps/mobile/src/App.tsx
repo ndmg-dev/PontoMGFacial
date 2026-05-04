@@ -243,6 +243,9 @@ export default function App() {
               <XCircle size={100} className="mb-6" />
               <h2 className="text-3xl font-black mb-2 uppercase tracking-tighter italic">FALHA</h2>
               <p className="text-sm font-bold opacity-90 uppercase leading-relaxed">{message}</p>
+              <div className="mt-4 px-3 py-1 bg-black/20 rounded-full text-[7px] font-mono opacity-50">
+                TENANT_ID: {companyId || 'MISSING'}
+              </div>
               <p className="mt-8 text-[8px] opacity-60 uppercase tracking-widest italic">Tentando novamente em instantes...</p>
             </div>
           )}
