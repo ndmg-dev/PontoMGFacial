@@ -811,9 +811,10 @@ app.post('/api/checkin', authMiddleware, async (req: any, res) => {
   try {
     // 1. EXTRAÇÃO DE EMBEDDING NO SERVIDOR (USANDO MOTOR DINÂMICO)
     if (!faceEngine || !faceEngine.isLoaded) {
+      const diag = !faceEngine ? "MODULO_AUSENTE" : (faceEngine.lastError || "CARREGANDO_MODELOS");
       return res.status(503).json({ 
-        error: "SISTEMA EM INICIALIZAÇÃO", 
-        details: !faceEngine ? "MODULO_AUSENTE" : (faceEngine.lastError || "CARREGANDO_MODELOS")
+        error: `SISTEMA EM INICIALIZAÇÃO [${diag}]`,
+        details: diag
       });
     }
     
