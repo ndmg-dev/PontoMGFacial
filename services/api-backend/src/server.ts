@@ -38,12 +38,16 @@ app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
 // 3. CARREGAMENTO DINÂMICO DA IA (EVITA CRASH NO BOOT)
 let faceEngine: any = null;
-import('./face-engine.js').then(m => {
-  faceEngine = m;
-  console.log("🧬 Motor de Biometria Carregado dinamicamente.");
-}).catch(err => {
-  console.error("⚠️ Falha ao carregar motor de biometria, mas o servidor continuará online:", err.message);
-});
+const initFaceEngine = async () => {
+  try {
+    const m = await import('./face-engine.js');
+    faceEngine = m;
+    console.log("🧬 Motor de Biometria vinculado ao servidor.");
+  } catch (err: any) {
+    console.error("⚠️ CRITICAL: Falha ao importar motor de biometria:", err.message);
+  }
+};
+initFaceEngine();
 
 async function createAuditLog(companyId: string, action: string, entity: string, actor: string, details?: any) {
   try {
@@ -806,7 +810,12 @@ app.post('/api/checkin', authMiddleware, async (req: any, res) => {
 
   try {
     // 1. EXTRAÇÃO DE EMBEDDING NO SERVIDOR (USANDO MOTOR DINÂMICO)
-    if (!faceEngine) return res.status(503).json({ error: "Motor de biometria ainda carregando. Tente novamente em 10 segundos." });
+    if (!faceEngine || !faceEngine.isLoaded) {
+      return res.status(503).json({ 
+        error: "Motor de biometria ainda carregando.", 
+        details: !faceEngine ? "Módulo não carregado." : "Modelos ainda em inicialização (Local)."
+      });
+    }
     
     const probeDescriptor = await faceEngine.getDescriptorFromImage(image_base64);
     if (!probeDescriptor) return res.status(400).json({ error: "Rosto não identificado na foto." });
