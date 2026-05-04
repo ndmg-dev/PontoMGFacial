@@ -812,8 +812,8 @@ app.post('/api/checkin', authMiddleware, async (req: any, res) => {
     // 1. EXTRAÇÃO DE EMBEDDING NO SERVIDOR (USANDO MOTOR DINÂMICO)
     if (!faceEngine || !faceEngine.isLoaded) {
       return res.status(503).json({ 
-        error: "Motor de biometria ainda carregando.", 
-        details: !faceEngine ? "Módulo não carregado." : (faceEngine.lastError || "Modelos em inicialização.")
+        error: "SISTEMA EM INICIALIZAÇÃO", 
+        details: !faceEngine ? "MODULO_AUSENTE" : (faceEngine.lastError || "CARREGANDO_MODELOS")
       });
     }
     
