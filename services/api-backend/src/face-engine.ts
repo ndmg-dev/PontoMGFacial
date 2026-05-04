@@ -48,7 +48,7 @@ export async function loadModels() {
       console.log(`⏳ Carregando modelos LOCALMENTE de: ${modelsPath}`);
       await faceapi.nets.tinyFaceDetector.loadFromDisk(modelsPath);
       await faceapi.nets.faceLandmark68Net.loadFromDisk(modelsPath);
-      await faceapi.nets.faceRecognitionNet.loadFromDisk(MODELS_PATH); // Erro de variável aqui no anterior! Era MODELS_PATH mas devia ser modelsPath
+      await faceapi.nets.faceRecognitionNet.loadFromDisk(modelsPath);
     } else {
       console.log("⚠️ Modelos não encontrados no disco. Tentando carregar via URI (CDN)...");
       const MODEL_URL = 'https://vladmandic.github.io/face-api/model/';
