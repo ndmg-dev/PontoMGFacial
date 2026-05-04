@@ -160,7 +160,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-[2.5rem] p-8 shadow-2xl text-center">
-          <Shield className="w-16 h-16 text-[#03DAC6] mx-auto mb-6" />
+          <img src="/logo.png" alt="PontoMG Logo" className="w-32 h-32 mx-auto mb-6 object-contain" />
           <h1 className="text-2xl font-black text-white mb-2 uppercase italic tracking-tighter leading-none">Vínculo de Empresa</h1>
           <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-8">Bio-Sync V9.0 Flash</p>
           <input 
@@ -190,11 +190,14 @@ export default function App() {
     <div className="min-h-screen bg-slate-950 flex flex-col font-sans overflow-hidden">
       {/* HEADER PREMIUM */}
       <div className="p-6 flex items-center justify-between">
-        <div className="flex flex-col">
-          <h1 className="text-2xl font-black text-white tracking-tighter leading-none italic">
-            Ponto<span className="text-[#03DAC6]">MG</span>
-          </h1>
-          <span className="text-[8px] font-black text-slate-600 uppercase tracking-[0.4em]">Biometria Facial</span>
+        <div className="flex items-center gap-3">
+          <img src="/logo.png" alt="Logo" className="w-10 h-10 object-contain" />
+          <div className="flex flex-col">
+            <h1 className="text-2xl font-black text-white tracking-tighter leading-none italic">
+              Ponto<span className="text-[#03DAC6]">MG</span>
+            </h1>
+            <span className="text-[8px] font-black text-slate-600 uppercase tracking-[0.4em]">Biometria Facial</span>
+          </div>
         </div>
         <div className="bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-800 flex items-center gap-2">
            <div className="w-1.5 h-1.5 bg-[#03DAC6] rounded-full animate-pulse shadow-[0_0_8px_#03DAC6]" />
