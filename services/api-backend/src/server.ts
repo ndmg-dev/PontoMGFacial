@@ -902,7 +902,11 @@ app.post('/api/checkin', authMiddleware, async (req: any, res) => {
       const lastPunch = logsToday[logsToday.length - 1].timestamp;
       const diffMs = Math.abs(punchTime.getTime() - lastPunch.getTime());
       if (diffMs < 5 * 1000) {
-        return res.status(403).json({ error: "Aguarde 5 segundos entre as batidas." });
+        const remaining = 5 - Math.floor(diffMs / 1000);
+        return res.status(403).json({ 
+          error: `Aguarde ${remaining}s entre as batidas.`,
+          details: `Diff: ${diffMs}ms | T1: ${punchTime.toISOString()} | T2: ${lastPunch.toISOString()}`
+        });
       }
     }
 

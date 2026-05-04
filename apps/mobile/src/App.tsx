@@ -138,6 +138,7 @@ export default function App() {
         setPunchType(data.type);
         setLogsToday(data.logsToday || []);
         setStatus('SUCCESS');
+        setTimeout(resetApp, 10000); // Auto-reset após 10 segundos
       } else {
         const errorMsg = data.details ? `${data.error} [${data.details}]` : (data.error || 'Erro desconhecido');
         throw new Error(errorMsg);
