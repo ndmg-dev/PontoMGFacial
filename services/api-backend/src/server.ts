@@ -38,12 +38,16 @@ app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
 // 3. CARREGAMENTO DINÂMICO DA IA (EVITA CRASH NO BOOT)
 let faceEngine: any = null;
+let engineError: string = "";
+
 const initFaceEngine = async () => {
   try {
-    const m = await import('./face-engine.js');
+    // Tenta importar o motor. Em ambientes TS/TSX, o import pode variar.
+    const m = await import('./face-engine.js').catch(() => import('./face-engine'));
     faceEngine = m;
     console.log("🧬 Motor de Biometria vinculado ao servidor.");
   } catch (err: any) {
+    engineError = err.message;
     console.error("⚠️ CRITICAL: Falha ao importar motor de biometria:", err.message);
   }
 };
@@ -811,7 +815,7 @@ app.post('/api/checkin', authMiddleware, async (req: any, res) => {
   try {
     // 1. EXTRAÇÃO DE EMBEDDING NO SERVIDOR (USANDO MOTOR DINÂMICO)
     if (!faceEngine || !faceEngine.isLoaded) {
-      const diag = !faceEngine ? "MODULO_AUSENTE" : (faceEngine.lastError || "CARREGANDO_MODELOS");
+      const diag = !faceEngine ? `MODULO_AUSENTE(${engineError || 'Erro Desconhecido'})` : (faceEngine.lastError || "CARREGANDO_MODELOS");
       return res.status(503).json({ 
         error: `SISTEMA EM INICIALIZAÇÃO [${diag}]`,
         details: diag
