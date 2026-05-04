@@ -139,7 +139,8 @@ export default function App() {
         setLogsToday(data.logsToday || []);
         setStatus('SUCCESS');
       } else {
-        throw new Error(data.error || 'Não reconhecido');
+        const errorMsg = data.details ? `${data.error} [${data.details}]` : (data.error || 'Erro desconhecido');
+        throw new Error(errorMsg);
       }
     } catch (err: any) {
       setStatus('ERROR');

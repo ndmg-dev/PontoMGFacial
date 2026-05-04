@@ -813,7 +813,7 @@ app.post('/api/checkin', authMiddleware, async (req: any, res) => {
     if (!faceEngine || !faceEngine.isLoaded) {
       return res.status(503).json({ 
         error: "Motor de biometria ainda carregando.", 
-        details: !faceEngine ? "Módulo não carregado." : "Modelos ainda em inicialização (Local)."
+        details: !faceEngine ? "Módulo não carregado." : (faceEngine.lastError || "Modelos em inicialização.")
       });
     }
     
