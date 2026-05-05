@@ -721,13 +721,23 @@ app.delete('/api/employees/:id', authMiddleware, async (req: any, res) => {
 
 app.patch('/api/employees/:id/face', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { image_base64 } = req.body;
-  if (!image_base64) return res.status(400).json({ error: "Imagem não recebida." });
+  const { image_base64, faceDescriptor } = req.body;
+  
+  if (!image_base64 && !faceDescriptor) {
+    return res.status(400).json({ error: "Nenhum dado biométrico recebido (foto ou descritor)." });
+  }
 
   try {
-    if (!faceEngine) return res.status(503).json({ error: "Motor de biometria ainda carregando." });
-    const descriptor = await faceEngine.getDescriptorFromImage(image_base64);
-    if (!descriptor) return res.status(400).json({ error: "Rosto não detectado na imagem." });
+    let descriptor = faceDescriptor;
+
+    // Se veio imagem, extrai o descriptor
+    if (!descriptor && image_base64) {
+      if (!faceEngine || !faceEngine.isLoaded) {
+        return res.status(503).json({ error: "Motor de biometria ainda carregando no servidor." });
+      }
+      descriptor = await faceEngine.getDescriptorFromImage(image_base64);
+      if (!descriptor) return res.status(400).json({ error: "Rosto não detectado na imagem enviada." });
+    }
 
     const employee = await prisma.employee.update({
       where: { id: req.params.id, companyId },
