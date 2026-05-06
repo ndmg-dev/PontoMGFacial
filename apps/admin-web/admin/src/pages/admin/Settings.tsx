@@ -283,6 +283,21 @@ export default function SettingsPage() {
       alert("Erro ao detectar IP. Verifique se o servidor está online.");
     }
   };
+  const handleTestEmail = async () => {
+    const to = prompt("Digite o e-mail de destino para o teste:");
+    if (!to) return;
+    try {
+      const res = await fetchApi("/api/settings/test-email", {
+        method: 'POST',
+        body: JSON.stringify({ to })
+      });
+      const data = await res.json();
+      if (res.ok) alert(data.message);
+      else alert(`Erro: ${data.error}`);
+    } catch (error) {
+      alert("Erro ao enviar e-mail de teste. Verifique a conexão com o servidor.");
+    }
+  };
 
 
   return (
@@ -623,9 +638,17 @@ export default function SettingsPage() {
             </div>
 
             <div className="bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-[2.5rem] p-8 shadow-2xl">
-              <div className="flex items-center gap-3 mb-6">
-                 <Mail className="w-6 h-6 text-cyan-400" />
-                 <h2 className="text-xl font-bold text-white tracking-tight">Servidor de E-mail (SMTP Legado)</h2>
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-3">
+                   <Mail className="w-6 h-6 text-cyan-400" />
+                   <h2 className="text-xl font-bold text-white tracking-tight">Servidor de E-mail (SMTP Legado)</h2>
+                </div>
+                <button 
+                  onClick={handleTestEmail}
+                  className="px-4 py-2 bg-slate-700/50 hover:bg-[#03DAC6]/20 border border-slate-600 hover:border-[#03DAC6]/50 rounded-xl text-xs font-black text-slate-300 hover:text-[#03DAC6] transition-all flex items-center gap-2 uppercase tracking-widest"
+                >
+                  <Mail size={14} /> Testar Envio
+                </button>
               </div>
 
               

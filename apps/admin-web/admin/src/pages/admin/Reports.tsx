@@ -13,7 +13,9 @@ import {
   AlertCircle,
   Pencil,
   CheckCircle2,
-  TrendingUp
+  TrendingUp,
+  Mail,
+  Send
 } from 'lucide-react';
 import { API_URL, getActorName, fetchApi } from "../../config";
 
@@ -65,7 +67,23 @@ export default function ReportsAdmin() {
   const [manualType, setManualType] = useState("Entrada");
   const [manualReason, setManualReason] = useState("");
   const [savingManual, setSavingManual] = useState(false);
+  const [sendingReports, setSendingReports] = useState(false);
 
+  const handleSendReports = async () => {
+    if (!confirm("Isso enviará o resumo mensal por e-mail para todos os colaboradores (que possuam e-mail cadastrado). Deseja continuar?")) return;
+    
+    setSendingReports(true);
+    try {
+      const res = await fetchApi("/api/reports/send-monthly", { method: "POST" });
+      const data = await res.json();
+      if (res.ok) alert(data.message);
+      else alert(`Erro ao disparar: ${data.error}`);
+    } catch (e) {
+      alert("Erro de conexão ao tentar enviar os relatórios.");
+    } finally {
+      setSendingReports(false);
+    }
+  };
 
   const toggleDate = (dateKey: string) => {
     setExpandedDates(prev => ({ ...prev, [dateKey]: !prev[dateKey] }));
@@ -446,16 +464,27 @@ export default function ReportsAdmin() {
           )}
 
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex bg-[#03DAC6]/10 p-1 rounded-2xl border border-[#03DAC6]/20">
+             <div className="flex bg-[#03DAC6]/10 p-1 rounded-2xl border border-[#03DAC6]/20">
                <button 
                  onClick={() => exportToPDF(!!selectedEmpId)} 
                  className="flex items-center gap-2 px-6 py-2.5 rounded-xl transition-all text-xs font-black bg-[#03DAC6] text-slate-900 shadow-[0_0_15px_rgba(3,218,198,0.3)] hover:shadow-[0_0_25px_rgba(3,218,198,0.5)] hover:bg-[#02b3a3] hover:scale-105 active:scale-95"
                >
                   <Printer size={16} /> EXPORTAR PDF
                </button>
-            </div>
-            
-            <select 
+             </div>
+             
+             <div className="flex bg-slate-800 p-1 rounded-2xl border border-slate-700/50">
+               <button 
+                 onClick={handleSendReports} 
+                 disabled={sendingReports}
+                 className="flex items-center gap-2 px-6 py-2.5 rounded-xl transition-all text-xs font-black bg-slate-700 text-slate-200 hover:bg-slate-600 active:scale-95 disabled:opacity-50"
+               >
+                  {sendingReports ? <Clock size={16} className="animate-spin" /> : <Send size={16} />} 
+                  {sendingReports ? "ENVIANDO..." : "ENVIAR E-MAILS"}
+               </button>
+             </div>
+             
+             <select 
               className="bg-slate-900 border border-slate-700 rounded-2xl px-6 py-3.5 text-sm font-bold text-white outline-none focus:border-[#03DAC6] shadow-xl"
               value={selectedEmpId}
               onChange={(e) => setSelectedEmpId(e.target.value)}

@@ -1274,6 +1274,42 @@ app.get('/api/analytics/dashboard', authMiddleware, async (req: any, res) => {
 // BANCO DE HORAS (LEGADO)
 // ==========================================
 
+app.post('/api/settings/test-email', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  const { to } = req.body;
+  if (!to) return res.status(400).json({ error: "E-mail de destino não informado." });
+
+  try {
+    const html = `
+      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 10px; overflow: hidden;">
+        <div style="background: #03DAC6; padding: 30px; text-align: center;">
+          <h1 style="color: #000; margin: 0; font-size: 24px;">Teste de E-mail</h1>
+        </div>
+        <div style="padding: 30px; color: #333;">
+          <p>Olá,</p>
+          <p>Este é um e-mail de teste disparado pelo sistema Ponto MG.</p>
+          <p>Se você recebeu isso, significa que a configuração de e-mail (SMTP/EmailJS) está funcionando perfeitamente!</p>
+        </div>
+      </div>
+    `;
+    await sendEmail(companyId, to, "Teste de Configuração - Ponto MG", html);
+    res.json({ success: true, message: "E-mail enviado com sucesso! Verifique sua caixa de entrada (e a pasta de Spam)." });
+  } catch (err: any) {
+    res.status(500).json({ error: "Erro ao enviar e-mail de teste.", details: err.message });
+  }
+});
+
+app.post('/api/reports/send-monthly', authMiddleware, async (req: any, res) => {
+  const companyId = req.companyId;
+  try {
+    await sendMonthlyReports(companyId);
+    res.json({ success: true, message: "Relatórios mensais disparados com sucesso para os funcionários cadastrados." });
+  } catch (err: any) {
+    res.status(500).json({ error: "Erro ao disparar relatórios.", details: err.message });
+  }
+});
+
+
 app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
   const activeTenantId = req.companyId;
   if (!activeTenantId) return res.status(400).json({ error: "[ANALYTICS] Empresa não identificada." });
@@ -1478,10 +1514,12 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
 // AUTOMAÇÃO DE RELATÓRIOS MENSAIS (V8.5)
 // ==========================================
 
-async function sendMonthlyReports() {
-  console.log("📅 [CRON] Iniciando geração de relatórios mensais multi-tenant...");
+async function sendMonthlyReports(targetCompanyId?: string) {
+  console.log("📅 [CRON/MANUAL] Iniciando geração de relatórios mensais multi-tenant...");
   try {
-    const companies = await prisma.company.findMany({ where: { active: true } });
+    const companies = targetCompanyId 
+      ? await prisma.company.findMany({ where: { id: targetCompanyId, active: true } })
+      : await prisma.company.findMany({ where: { active: true } });
     const today = new Date();
     const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
     const monthName = lastMonth.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
@@ -1608,9 +1646,9 @@ async function sendMonthlyReports() {
         }
       }
     }
-    console.log("✅ [CRON] Todos os relatórios mensais foram disparados.");
+    console.log(`✅ [CRON/MANUAL] Relatórios mensais processados${targetCompanyId ? ` para a empresa ${targetCompanyId}` : ' para todas as empresas'}.`);
   } catch (err: any) {
-    console.error("❌ [CRON] Erro ao processar relatórios mensais:", err.message);
+    console.error("❌ [CRON/MANUAL] Erro ao processar relatórios mensais:", err.message);
   }
 }
 
