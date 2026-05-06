@@ -70,11 +70,19 @@ export default function ReportsAdmin() {
   const [sendingReports, setSendingReports] = useState(false);
 
   const handleSendReports = async () => {
-    if (!confirm("Isso enviará o resumo mensal por e-mail para todos os colaboradores (que possuam e-mail cadastrado). Deseja continuar?")) return;
+    const isSingle = !!selectedEmpId;
+    const msg = isSingle 
+      ? "Isso enviará o resumo mensal por e-mail apenas para o colaborador selecionado. Deseja continuar?"
+      : "Isso enviará o resumo mensal por e-mail para TODOS os colaboradores (que possuam e-mail cadastrado). Deseja continuar?";
+      
+    if (!confirm(msg)) return;
     
     setSendingReports(true);
     try {
-      const res = await fetchApi("/api/reports/send-monthly", { method: "POST" });
+      const res = await fetchApi("/api/reports/send-monthly", { 
+        method: "POST",
+        body: JSON.stringify(isSingle ? { employeeId: selectedEmpId } : {})
+      });
       const data = await res.json();
       if (res.ok) alert(data.message);
       else alert(`Erro ao disparar: ${data.error}`);

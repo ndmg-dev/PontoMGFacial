@@ -1301,9 +1301,10 @@ app.post('/api/settings/test-email', authMiddleware, async (req: any, res) => {
 
 app.post('/api/reports/send-monthly', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
+  const { employeeId } = req.body;
   try {
-    await sendMonthlyReports(companyId);
-    res.json({ success: true, message: "Relatórios mensais disparados com sucesso para os funcionários cadastrados." });
+    await sendMonthlyReports(companyId, employeeId);
+    res.json({ success: true, message: `Relatórios mensais disparados com sucesso ${employeeId ? 'para o funcionário selecionado' : 'para todos os funcionários'}.` });
   } catch (err: any) {
     res.status(500).json({ error: "Erro ao disparar relatórios.", details: err.message });
   }
@@ -1514,7 +1515,7 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
 // AUTOMAÇÃO DE RELATÓRIOS MENSAIS (V8.5)
 // ==========================================
 
-async function sendMonthlyReports(targetCompanyId?: string) {
+async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: string) {
   console.log("📅 [CRON/MANUAL] Iniciando geração de relatórios mensais multi-tenant...");
   try {
     const companies = targetCompanyId 
@@ -1525,8 +1526,11 @@ async function sendMonthlyReports(targetCompanyId?: string) {
     const monthName = lastMonth.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
 
     for (const company of companies) {
+      const employeeWhere: any = { companyId: company.id };
+      if (targetEmployeeId) employeeWhere.id = targetEmployeeId;
+      
       const employees = await prisma.employee.findMany({ 
-        where: { companyId: company.id },
+        where: employeeWhere,
         include: { schedules: true }
       });
       const holidays = await getHolidaysForYear(company.id, lastMonth.getFullYear());
