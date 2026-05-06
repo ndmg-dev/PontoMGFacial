@@ -1301,9 +1301,9 @@ app.post('/api/settings/test-email', authMiddleware, async (req: any, res) => {
 
 app.post('/api/reports/send-monthly', authMiddleware, async (req: any, res) => {
   const companyId = req.companyId;
-  const { employeeId } = req.body;
+  const { employeeId, reportMonth } = req.body;
   try {
-    await sendMonthlyReports(companyId, employeeId);
+    await sendMonthlyReports(companyId, employeeId, reportMonth);
     res.json({ success: true, message: `Relatórios mensais disparados com sucesso ${employeeId ? 'para o funcionário selecionado' : 'para todos os funcionários'}.` });
   } catch (err: any) {
     res.status(500).json({ error: "Erro ao disparar relatórios.", details: err.message });
@@ -1524,15 +1524,23 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
 // AUTOMAÇÃO DE RELATÓRIOS MENSAIS (V8.5)
 // ==========================================
 
-async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: string) {
+async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: string, targetMonthStr?: string) {
   console.log("📅 [CRON/MANUAL] Iniciando geração de relatórios mensais multi-tenant...");
   try {
     const companies = targetCompanyId 
       ? await prisma.company.findMany({ where: { id: targetCompanyId, active: true } })
       : await prisma.company.findMany({ where: { active: true } });
-    const today = new Date();
-    const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-    const monthName = lastMonth.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
+      
+    let targetMonth: Date;
+    if (targetMonthStr) {
+      const [year, month] = targetMonthStr.split('-');
+      targetMonth = new Date(Number(year), Number(month) - 1, 1);
+    } else {
+      const today = new Date();
+      targetMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    }
+    
+    const monthName = targetMonth.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
 
     for (const company of companies) {
       const employeeWhere: any = { companyId: company.id };
@@ -1542,10 +1550,10 @@ async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: s
         where: employeeWhere,
         include: { schedules: true }
       });
-      const holidays = await getHolidaysForYear(company.id, lastMonth.getFullYear());
+      const holidays = await getHolidaysForYear(company.id, targetMonth.getFullYear());
       
-      const startOfLastMonth = new Date(lastMonth.getFullYear(), lastMonth.getMonth(), 1);
-      const endOfLastMonth = new Date(lastMonth.getFullYear(), lastMonth.getMonth() + 1, 0);
+      const startOfLastMonth = new Date(targetMonth.getFullYear(), targetMonth.getMonth(), 1);
+      const endOfLastMonth = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0);
       const startStr = startOfLastMonth.toISOString().split('T')[0];
       const endStr = endOfLastMonth.toISOString().split('T')[0];
 

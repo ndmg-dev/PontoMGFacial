@@ -81,7 +81,10 @@ export default function ReportsAdmin() {
     try {
       const res = await fetchApi("/api/reports/send-monthly", { 
         method: "POST",
-        body: JSON.stringify(isSingle ? { employeeId: selectedEmpId } : {})
+        body: JSON.stringify({ 
+          employeeId: isSingle ? selectedEmpId : undefined,
+          reportMonth
+        })
       });
       const data = await res.json();
       if (res.ok) alert(data.message);
