@@ -1381,9 +1381,15 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
     }
 
     const summary: any[] = [];
+    
+    // Filtra apenas os colaboradores que possuem algum log ou justificativa no período (para fase de testes)
+    const activeEmployees = employees.filter(emp => 
+      logs.some((l: any) => l.employeeId === emp.id) || 
+      justifications.some((j: any) => j.employeeId === emp.id)
+    );
 
     for (const dateKey of calendarDates) {
-      for (const emp of employees) {
+      for (const emp of activeEmployees) {
         if (!emp) continue;
 
         const dayLogs = logs.filter(l => {
@@ -1560,6 +1566,9 @@ async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: s
           })
         ]);
 
+        // Ignora funcionários que não bateram nenhum ponto (e não têm justificativa) no período
+        if (logs.length === 0 && justifications.length === 0) continue;
+
         let totalWorkedMinutes = 0;
         let totalExpectedMinutes = 0;
         let totalBalanceMinutes = 0;
@@ -1701,6 +1710,9 @@ async function sendWeeklyReports() {
             where: { employeeId: emp.id, date: { gte: startStr, lte: endStr }, active: true }
           })
         ]);
+
+        // Ignora funcionários que não bateram nenhum ponto no período
+        if (logs.length === 0 && justifications.length === 0) continue;
 
         let totalWorkedMinutes = 0;
         let totalBalanceMinutes = 0;
