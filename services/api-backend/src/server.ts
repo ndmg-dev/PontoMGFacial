@@ -1445,6 +1445,9 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
           const expectedMinutes = currentWorkload * 60;
           const effective = totalMinutes + lunchExtraMinutes - lunchDebtMinutes - delayMinutes;
           balance = isBusinessDay ? (effective - expectedMinutes) : effective;
+          
+          // Limita o saldo negativo máximo à carga horária do dia (-8h)
+          if (balance < -expectedMinutes) balance = -expectedMinutes;
           status = balance >= 0 ? "Extra" : "Débito";
 
         } else if (isBusinessDay) {
@@ -1604,6 +1607,9 @@ async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: s
             balance = -currentWorkload * 60;
           }
 
+          // Limita o saldo negativo máximo à carga horária do dia (-8h)
+          if (balance < -(currentWorkload * 60)) balance = -(currentWorkload * 60);
+
           // Se justificado, o saldo do dia zera (abono)
           if (justification && balance < 0) balance = 0;
 
@@ -1622,7 +1628,7 @@ async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: s
         const message = `Olá *${emp.name}*!\n\nSeu fechamento de ponto referente a *${monthName}* na empresa *${company.name}* foi concluído:\n\n⏱️ Total Trabalhado: *${workedHours}h ${workedMins}m*\n⚖️ Saldo do Mês: *${balanceSign}${balanceHours}h ${balanceMins}m*\n\n_Este é um resumo automático enviado pelo sistema Ponto MG._`;
         
         if (emp.phone) {
-          sendWhatsApp(company.id, emp.phone, message);
+          await sendWhatsApp(company.id, emp.phone, message);
         }
 
         const emailHtml = `
@@ -1646,7 +1652,7 @@ async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: s
         `;
 
         if (emp.email) {
-          sendEmail(company.id, emp.email, `Relatório Mensal de Ponto - ${monthName}`, emailHtml);
+          await sendEmail(company.id, emp.email, `Relatório Mensal de Ponto - ${monthName}`, emailHtml);
         }
       }
     }
@@ -1738,6 +1744,8 @@ async function sendWeeklyReports() {
           } else if (isBusinessDay && !justification) {
             balance = -currentWorkload * 60;
           }
+          
+          if (balance < -(currentWorkload * 60)) balance = -(currentWorkload * 60);
           if (justification && balance < 0) balance = 0;
 
           totalWorkedMinutes += dayWorkedMinutes;
