@@ -1449,7 +1449,9 @@ app.get('/api/reports/analytics', authMiddleware, async (req: any, res) => {
           }
 
           const expectedMinutes = currentWorkload * 60;
-          const effective = totalMinutes + lunchExtraMinutes - lunchDebtMinutes - delayMinutes;
+          // Banco de Horas Flexível: O saldo é estritamente o tempo total trabalhado,
+          // compensando automaticamente chegadas antecipadas com almoços longos ou saídas antecipadas.
+          const effective = totalMinutes;
           balance = isBusinessDay ? (effective - expectedMinutes) : effective;
           
           // Limita o saldo negativo máximo à carga horária do dia (-8h)
@@ -1605,15 +1607,8 @@ async function sendMonthlyReports(targetCompanyId?: string, targetEmployeeId?: s
               dayWorkedMinutes += (e - s) / (1000 * 60);
             }
             
-            // Ajuste de almoço (se bateu 3 ou mais pontos)
-            if (dayLogs.length >= 3) {
-              const out = new Date(dayLogs[1].timestamp).getTime();
-              const ins = new Date(dayLogs[2].timestamp).getTime();
-              const actualLunch = (ins - out) / (1000 * 60);
-              const lunchDiff = actualLunch - currentLunch;
-              if (lunchDiff < 0) dayWorkedMinutes += Math.abs(lunchDiff); // Ganhou tempo
-              else if (lunchDiff > 0) dayWorkedMinutes -= lunchDiff; // Perdeu tempo
-            }
+            // Banco de horas flexível: não aplicamos o diff de almoço aqui 
+            // pois o tempo "dayWorkedMinutes" já desconta o tempo real que o funcionário passou no almoço.
           }
 
           let balance = 0;
@@ -1747,14 +1742,7 @@ async function sendWeeklyReports() {
               const e = new Date(dayLogs[i+1].timestamp).getTime();
               dayWorkedMinutes += (e - s) / (1000 * 60);
             }
-            if (dayLogs.length >= 3) {
-              const out = new Date(dayLogs[1].timestamp).getTime();
-              const ins = new Date(dayLogs[2].timestamp).getTime();
-              const actualLunch = (ins - out) / (1000 * 60);
-              const lunchDiff = actualLunch - currentLunch;
-              if (lunchDiff < 0) dayWorkedMinutes += Math.abs(lunchDiff);
-              else if (lunchDiff > 0) dayWorkedMinutes -= lunchDiff;
-            }
+            // Banco de horas flexível: tempo trabalhado já é exatamente o período no local.
           }
 
           let balance = 0;
