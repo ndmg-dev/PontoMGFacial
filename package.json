@@ -9,7 +9,8 @@
   "scripts": {
     "dev:admin": "npm run dev -w apps/admin-web",
     "dev:mobile": "npm run dev -w apps/mobile",
-    "dev:kiosk": "npm run dev -w apps/kiosk"
+    "dev:kiosk": "npm run dev -w apps/kiosk",
+    "test": "jest --watch"
   },
   "dependencies": {
     "axios": "^1.14.0",
